@@ -159,7 +159,7 @@ await scene('logic', async (lines) => {
 
 // ───────── analysis: dead / false-optional, then uniform samples ─────────
 await scene('analysis', async (lines) => {
-  const src = MODELS.car.replace('constraints\n', 'constraints\n    Electric => Diesel\n    Engine => Radio\n');
+  const src = fs.readFileSync(new URL('../../docs/examples/cloud.uvl', import.meta.url), 'utf8') + '    Serverless => DynamoDB\n    DynamoDB => !Serverless\n    Runtime => Logs\n';
   await open(pg(src));
   await ev(() => { const p = document.querySelector('.lab'); window.scrollTo(0, p.getBoundingClientRect().top + scrollY - 70); });
   const dur = TM.analysis.dur;
@@ -174,7 +174,7 @@ await scene('analysis', async (lines) => {
 await scene('exercise', async (lines) => {
   const page_ = process.env.EX_PAGE || 'lessons/03-uvl-syntax.html';
   await open(`${base}${page_}?lang=${lang}`);
-  await ev(() => { const e = document.querySelector('.exercise'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70); });
+  await ev(() => { const e = document.querySelector('.exercise .btn.primary'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 430); });
   const dur = TM.exercise.dur;
   return [
     ...clickAt(0.4, '.exercise .btn.primary'),

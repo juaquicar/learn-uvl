@@ -8,7 +8,7 @@ A free, bilingual (🇪🇸 ES · 🇬🇧 EN) course for engineers on feature m
 with live labs, a configurator, exact counting, auto-checked exercises and a final exam.
 The prequel to [**countless**](https://github.com/juaquicar/countless).
 
-[**▶ Start the course**](https://juaquicar.github.io/learn-uvl/) · [Playground](https://juaquicar.github.io/learn-uvl/playground.html) · [Cheat sheet](https://juaquicar.github.io/learn-uvl/cheatsheet.html) · [Exam](https://juaquicar.github.io/learn-uvl/exam.html) · [Video (ES)](https://youtu.be/VIDEO_ES) · [Video (EN)](https://youtu.be/VIDEO_EN)
+[**▶ Start the course**](https://juaquicar.github.io/learn-uvl/) · [Playground](https://juaquicar.github.io/learn-uvl/playground.html) · [Cheat sheet](https://juaquicar.github.io/learn-uvl/cheatsheet.html) · [Exam](https://juaquicar.github.io/learn-uvl/exam.html) · [Video (ES)](https://youtu.be/7LNISDLtY1s) · [Video (EN)](https://youtu.be/nnIbZlwTz3U)
 
 ![learnUVL: edit a UVL model, see the feature diagram, configure it and count its configurations](docs/assets/og.png)
 
