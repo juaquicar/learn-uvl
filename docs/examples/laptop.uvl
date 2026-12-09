@@ -1,0 +1,32 @@
+namespace Laptop
+
+include
+    Arithmetic.aggregate-function
+
+features
+    Laptop {abstract}
+        mandatory
+            CPU
+                alternative
+                    i5 {price 200, cores 4}
+                    i7 {price 350, cores 8}
+                    i9 {price 520, cores 16}
+            RAM
+                alternative
+                    "16 GB" {price 60}
+                    "32 GB" {price 120}
+                    "64 GB" {price 240}
+            Storage
+                [1..2]
+                    SSD {price 90}
+                    NVMe {price 140}
+                    HDD {price 50}
+        optional
+            GPU {price 450}
+            Thunderbolt {price 40}
+            Fingerprint {price 25}
+
+constraints
+    GPU => i7 | i9
+    i9 => !"16 GB"
+    sum(price) <= 1200

@@ -1,0 +1,26 @@
+namespace Pizzeria
+
+features
+    Pizza {abstract}
+        mandatory
+            Dough
+                alternative
+                    Thin
+                    Thick
+                    "Gluten free"
+            Sauce
+                alternative
+                    Tomato
+                    Cream
+        optional
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Pineapple
+                    Mushrooms
+            "Extra large"
+
+constraints
+    Pineapple => !Mushrooms
+    "Extra large" => !"Gluten free"

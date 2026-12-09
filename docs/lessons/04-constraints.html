@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · Cross-tree constraints — learnUVL</title>
+<meta name="description" content="Cross-tree constraints in UVL: operators, precedence and associativity, requires and excludes patterns, implication truth table, dead and false-optional features, void models, redundancy, and translating natural-language requirements.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.tt-ctl { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.tt-ctl button { font:700 1rem var(--mono); min-width:7.5em; padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg3); color:var(--fg); cursor:pointer; }
+.tt-ctl button.on { background:color-mix(in srgb, var(--acc2) 28%, var(--bg3)); border-color:var(--acc2); }
+.tt td, .tt th { text-align:center; font-family:var(--mono); }
+.tt td:first-child, .tt th:first-child { text-align:left; }
+.tt .v1 { color:var(--green); font-weight:700; } .tt .v0 { color:var(--red); }
+.tt tr.cur td { background:color-mix(in srgb, var(--gold) 16%, transparent); }
+.tt th.cur { background:color-mix(in srgb, var(--gold) 30%, var(--bg3)); }
+#paren input { width:100%; font:1rem var(--mono); padding:8px 10px; background:var(--bg3); color:var(--fg); border:1px solid var(--line); border-radius:8px; }
+#paren .outp { font:1rem var(--mono); margin:.6em 0; color:var(--acc2); word-break:break-all; }
+#paren .err { color:var(--red); font-family:var(--mono); }
+.nl td:first-child { font-style:italic; }
+</style>
+</head>
+<body data-page="lesson" data-lesson="04-constraints">
+<main>
+<div class="kicker">Lección 04 · Lesson 04</div>
+<h1><span class="es">Restricciones cross-tree</span><span class="en">Cross-tree constraints</span></h1>
+<p class="lead"><span class="es">El árbol dice cómo se descompone un sistema; las restricciones dicen qué combinaciones prohíbe el mundo real. En UVL son fórmulas de lógica proposicional sobre los nombres de las features. Son pocas líneas, pero concentran casi todos los errores de modelado: una flecha al revés puede matar una feature o dejar el modelo vacío.</span><span class="en">The tree says how a system decomposes; constraints say which combinations the real world forbids. In UVL they are propositional-logic formulas over feature names. They are few lines, but they concentrate almost all modelling errors: a reversed arrow can kill a feature or leave the model empty.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Los operadores <code>!</code> <code>&amp;</code> <code>|</code> <code>=&gt;</code> <code>&lt;=&gt;</code>, su precedencia y su asociatividad.</span><span class="en">The operators <code>!</code> <code>&amp;</code> <code>|</code> <code>=&gt;</code> <code>&lt;=&gt;</code>, their precedence and associativity.</span></li>
+<li><span class="es">La tabla de verdad de la implicación y por qué «falso implica cualquier cosa».</span><span class="en">The truth table of implication and why “false implies anything”.</span></li>
+<li><span class="es">Los patrones clásicos: requiere, excluye, dependencia mutua, «al menos uno de», «como mucho uno de».</span><span class="en">The classic patterns: requires, excludes, mutual dependency, “at least one of”, “at most one of”.</span></li>
+<li><span class="es">Cómo las restricciones crean features muertas, falsas opcionales o modelos vacíos.</span><span class="en">How constraints create dead features, false-optional features or void models.</span></li>
+<li><span class="es">Qué es una restricción redundante y cuándo conviene un grupo en vez de una restricción.</span><span class="en">What a redundant constraint is and when a group is better than a constraint.</span></li>
+<li><span class="es">A traducir requisitos en lenguaje natural a restricciones UVL.</span><span class="en">How to translate natural-language requirements into UVL constraints.</span></li>
+</ul></div>
+
+<h2 id="section"><span class="es">La sección <code>constraints</code></span><span class="en">The <code>constraints</code> section</span></h2>
+<p><span class="es">Las restricciones van al final del fichero, en la sección <code>constraints</code>: la palabra clave sola en la columna 0 y, debajo, indentada, <b>una restricción por línea</b>. Todas deben cumplirse a la vez (el modelo es su conjunción). Dentro de una fórmula, el nombre de una feature vale <i>verdadero</i> si está seleccionada y <i>falso</i> si no.</span><span class="en">Constraints go at the end of the file, in the <code>constraints</code> section: the keyword alone at column 0 and, below it, indented, <b>one constraint per line</b>. All of them must hold at once (the model is their conjunction). Inside a formula, a feature name is <i>true</i> if the feature is selected and <i>false</i> if not.</span></p>
+<pre class="code uvl">
+features
+    Phone
+        optional
+            Camera
+            HD
+            GPS
+            "Low battery mode"
+
+constraints
+    Camera => HD                       // requires
+    GPS => !"Low battery mode"         // excludes
+</pre>
+<div class="warn"><p><span class="es">UVL <b>no tiene</b> palabras clave <code>requires</code> ni <code>excludes</code> (aunque los diagramas FODA y algunas herramientas las usen). Todo se escribe con operadores lógicos.</span><span class="en">UVL <b>has no</b> <code>requires</code> or <code>excludes</code> keywords (even though FODA diagrams and some tools use them). Everything is written with logical operators.</span></p></div>
+
+<h2 id="operators"><span class="es">Operadores</span><span class="en">Operators</span></h2>
+<table>
+<tr><th>UVL</th><th><span class="es">Lógica</span><span class="en">Logic</span></th><th><span class="es">Nombre</span><span class="en">Name</span></th><th><span class="es">Es verdadero cuando…</span><span class="en">Is true when…</span></th></tr>
+<tr><td><code>!A</code></td><td>¬A</td><td><span class="es">negación</span><span class="en">negation</span></td><td><span class="es">A no está seleccionada</span><span class="en">A is not selected</span></td></tr>
+<tr><td><code>A &amp; B</code></td><td>A ∧ B</td><td><span class="es">conjunción (y)</span><span class="en">conjunction (and)</span></td><td><span class="es">ambas están</span><span class="en">both are selected</span></td></tr>
+<tr><td><code>A | B</code></td><td>A ∨ B</td><td><span class="es">disyunción (o inclusivo)</span><span class="en">disjunction (inclusive or)</span></td><td><span class="es">al menos una está</span><span class="en">at least one is selected</span></td></tr>
+<tr><td><code>A =&gt; B</code></td><td>A → B</td><td><span class="es">implicación</span><span class="en">implication</span></td><td><span class="es">A no está, o B sí está</span><span class="en">A is not selected, or B is</span></td></tr>
+<tr><td><code>A &lt;=&gt; B</code></td><td>A ↔ B</td><td><span class="es">equivalencia (bicondicional)</span><span class="en">equivalence (biconditional)</span></td><td><span class="es">las dos tienen el mismo valor</span><span class="en">both have the same value</span></td></tr>
+</table>
+<p><span class="es">Los paréntesis <code>( )</code> agrupan como en matemáticas. Los operandos son nombres de features (con comillas dobles si las necesitan). No hay «o exclusivo» como operador: se escribe <code>!(A &lt;=&gt; B)</code> o, mejor, se modela con un grupo <code>alternative</code>.</span><span class="en">Parentheses <code>( )</code> group as in maths. Operands are feature names (with double quotes when needed). There is no “exclusive or” operator: write <code>!(A &lt;=&gt; B)</code> or, better, model it with an <code>alternative</code> group.</span></p>
+
+<h3 id="truth"><span class="es">Tabla de verdad interactiva</span><span class="en">Interactive truth table</span></h3>
+<p><span class="es">Pulsa los botones para cambiar el valor de A y B. La fila actual se resalta y cada columna muestra el valor de un operador. Fíjate en la columna <code>A =&gt; B</code>: solo es falsa en una fila.</span><span class="en">Press the buttons to change the value of A and B. The current row is highlighted and each column shows the value of an operator. Look at the <code>A =&gt; B</code> column: it is false in just one row.</span></p>
+<div class="step-viz" id="tt">
+<div class="tt-ctl"><button data-v="A">A = 0</button><button data-v="B">B = 0</button><span data-o="msg" style="color:var(--mute)"></span></div>
+<div style="overflow-x:auto"><table class="tt" data-o="tbl"></table></div>
+<p data-o="explain" style="margin:.4em 0 0"></p>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('tt');
+  const st = { A: false, B: false };
+  const cols = [
+    ['!A', (a) => !a, 'no A', 'not A'],
+    ['A & B', (a, b) => a && b, 'y', 'and'],
+    ['A | B', (a, b) => a || b, 'o', 'or'],
+    ['A => B', (a, b) => !a || b, 'A requiere B', 'A requires B'],
+    ['B => A', (a, b) => !b || a, 'recíproca', 'converse'],
+    ['A <=> B', (a, b) => a === b, 'equivalencia', 'equivalence'],
+    ['!(A & B)', (a, b) => !(a && b), 'A excluye B', 'A excludes B'],
+    ['A => !B', (a, b) => !a || !b, 'A excluye B', 'A excludes B'],
+  ];
+  const v = (x) => '<span class="v' + (x ? 1 : 0) + '">' + (x ? '1' : '0') + '</span>';
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function upd() {
+    const es = document.documentElement.dataset.lang === 'es';
+    box.querySelectorAll('[data-v]').forEach((b) => { const k = b.dataset.v; b.textContent = k + ' = ' + (st[k] ? '1' : '0'); b.classList.toggle('on', st[k]); });
+    let h = '<tr><th>A</th><th>B</th>' + cols.map((c) => '<th title="' + (es ? c[2] : c[3]) + '">' + esc(c[0]) + '<br><small style="font-weight:400;color:var(--mute)">' + (es ? c[2] : c[3]) + '</small></th>').join('') + '</tr>';
+    for (const a of [false, true]) for (const b of [false, true]) {
+      const cur = a === st.A && b === st.B;
+      h += '<tr class="' + (cur ? 'cur' : '') + '"><td>' + v(a) + '</td><td>' + v(b) + '</td>' + cols.map((c) => '<td>' + v(c[1](a, b)) + '</td>').join('') + '</tr>';
+    }
+    box.querySelector('[data-o=tbl]').innerHTML = h;
+    const imp = !st.A || st.B;
+    let e;
+    if (!st.A) e = es ? 'A no está seleccionada: <code>A =&gt; B</code> es verdadera diga lo que diga B. La restricción «no se activa».' : 'A is not selected: <code>A =&gt; B</code> is true whatever B says. The constraint “does not fire”.';
+    else if (imp) e = es ? 'A está y B también: la implicación se cumple.' : 'A is in and so is B: the implication holds.';
+    else e = es ? 'A está y B no: es la <b>única</b> combinación que <code>A =&gt; B</code> prohíbe.' : 'A is in and B is not: the <b>only</b> combination that <code>A =&gt; B</code> forbids.';
+    box.querySelector('[data-o=explain]').innerHTML = e;
+    box.querySelector('[data-o=msg]').textContent = es ? '← clic para alternar' : '← click to toggle';
+  }
+  box.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { st[b.dataset.v] = !st[b.dataset.v]; upd(); }));
+  document.addEventListener('langchange', upd); upd();
+})();
+</script>
+<div class="note"><p><span class="es">Dos observaciones que conviene interiorizar: (1) <code>A =&gt; !B</code> y <code>!(A &amp; B)</code> tienen la misma columna: son la misma restricción, y es simétrica (A excluye B ⇔ B excluye A). (2) <code>A =&gt; B</code> y <code>B =&gt; A</code> tienen columnas distintas: la implicación <b>no</b> es simétrica. Confundir la dirección es el error número uno.</span><span class="en">Two observations worth internalising: (1) <code>A =&gt; !B</code> and <code>!(A &amp; B)</code> have the same column: they are the same constraint, and it is symmetric (A excludes B ⇔ B excludes A). (2) <code>A =&gt; B</code> and <code>B =&gt; A</code> have different columns: implication is <b>not</b> symmetric. Getting the direction wrong is error number one.</span></p></div>
+
+<h3 id="vacuous"><span class="es">«Falso implica cualquier cosa»</span><span class="en">“False implies anything”</span></h3>
+<p><span class="es">Una implicación <code>A =&gt; B</code> no obliga a seleccionar A. Solo dice: <em>si</em> A está, B debe estar. Cuando A no está, la restricción se cumple automáticamente (verdad «vacía»). Por eso <code>Camera =&gt; HD</code> permite teléfonos sin cámara con pantalla HD y teléfonos sin cámara ni HD; lo único que prohíbe es cámara sin HD. En la pestaña <b>Configuraciones</b> verás las tres combinaciones permitidas de cuatro posibles.</span><span class="en">An implication <code>A =&gt; B</code> does not force A to be selected. It only says: <em>if</em> A is in, B must be in. When A is out, the constraint holds automatically (“vacuous” truth). That is why <code>Camera =&gt; HD</code> allows phones without a camera and with an HD screen, and phones with neither; the only thing it forbids is a camera without HD. In the <b>Configurations</b> tab you will see the three allowed combinations out of four.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-side>
+features
+    Phone
+        optional
+            Camera
+            HD
+
+constraints
+    Camera => HD
+</script>
+
+<h2 id="precedence"><span class="es">Precedencia y asociatividad</span><span class="en">Precedence and associativity</span></h2>
+<p><span class="es">Cuando no hay paréntesis, la <b>precedencia</b> decide qué operador se aplica primero. En UVL, de mayor a menor:</span><span class="en">When there are no parentheses, <b>precedence</b> decides which operator applies first. In UVL, from highest to lowest:</span></p>
+<table>
+<tr><th><span class="es">Nivel</span><span class="en">Level</span></th><th><span class="es">Operador</span><span class="en">Operator</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th><th><span class="es">Se lee como</span><span class="en">Reads as</span></th></tr>
+<tr><td>1 <span class="es">(el más fuerte)</span><span class="en">(strongest)</span></td><td><code>!</code></td><td><code>!A &amp; B</code></td><td><code>(!A) &amp; B</code></td></tr>
+<tr><td>2</td><td><code>&amp;</code></td><td><code>A | B &amp; C</code></td><td><code>A | (B &amp; C)</code></td></tr>
+<tr><td>3</td><td><code>|</code></td><td><code>A | B =&gt; C</code></td><td><code>(A | B) =&gt; C</code></td></tr>
+<tr><td>4</td><td><code>=&gt;</code></td><td><code>A =&gt; B &lt;=&gt; C</code></td><td><code>(A =&gt; B) &lt;=&gt; C</code></td></tr>
+<tr><td>5 <span class="es">(el más débil)</span><span class="en">(weakest)</span></td><td><code>&lt;=&gt;</code></td><td><code>A &lt;=&gt; B | C</code></td><td><code>A &lt;=&gt; (B | C)</code></td></tr>
+</table>
+<p><span class="es">Es el mismo orden que en los libros de lógica (y parecido a <code>!</code>, <code>&amp;&amp;</code>, <code>||</code> en C o Java). Gracias a él, <code>A &amp; B =&gt; C</code> significa lo que parece: «si A y B, entonces C».</span><span class="en">It is the same order as in logic textbooks (and similar to <code>!</code>, <code>&amp;&amp;</code>, <code>||</code> in C or Java). Thanks to it, <code>A &amp; B =&gt; C</code> means what it looks like: “if A and B, then C”.</span></p>
+<p><span class="es">La <b>asociatividad</b> decide cómo se agrupan varios operadores del mismo nivel. En UVL los operadores binarios son <b>asociativos por la izquierda</b>. Para <code>&amp;</code> y <code>|</code> da igual (son asociativos), pero para <code>=&gt;</code> no:</span><span class="en"><b>Associativity</b> decides how several operators of the same level are grouped. In UVL binary operators are <b>left-associative</b>. For <code>&amp;</code> and <code>|</code> it does not matter (they are associative), but for <code>=&gt;</code> it does:</span></p>
+<div class="two">
+<div><p><code>A =&gt; B =&gt; C</code> <span class="es">se lee</span><span class="en">reads as</span> <code>(A =&gt; B) =&gt; C</code></p>
+<script type="text/uvl" data-lab data-tabs="all,logic">
+features
+    R
+        optional
+            A
+            B
+            C
+
+constraints
+    A => B => C
+</script></div>
+<div><p><code>A =&gt; (B =&gt; C)</code> <span class="es">(lo que la mayoría quiere decir)</span><span class="en">(what most people mean)</span></p>
+<script type="text/uvl" data-lab data-tabs="all,logic">
+features
+    R
+        optional
+            A
+            B
+            C
+
+constraints
+    A => (B => C)
+</script></div>
+</div>
+<p><span class="es">El primero tiene 5 configuraciones y el segundo 7: no son la misma restricción. En el primero, por ejemplo, la configuración vacía {R} es <em>inválida</em> (A =&gt; B es verdadero, así que C es obligatoria). Además, <code>A =&gt; (B =&gt; C)</code> equivale a <code>A &amp; B =&gt; C</code>, que se lee mucho mejor.</span><span class="en">The first has 5 configurations and the second 7: they are not the same constraint. In the first, for example, the empty configuration {R} is <em>invalid</em> (A =&gt; B is true, so C becomes mandatory). Also, <code>A =&gt; (B =&gt; C)</code> is equivalent to <code>A &amp; B =&gt; C</code>, which reads much better.</span></p>
+<div class="tip"><p><span class="es"><b>Recomendación:</b> pon paréntesis siempre que mezcles operadores distintos de <code>!</code> y <code>&amp;</code>, y nunca encadenes <code>=&gt;</code> o <code>&lt;=&gt;</code> sin ellos. Otras herramientas y otras personas pueden no compartir tus suposiciones sobre la precedencia; los paréntesis no cuestan nada.</span><span class="en"><b>Recommendation:</b> always add parentheses when mixing operators other than <code>!</code> and <code>&amp;</code>, and never chain <code>=&gt;</code> or <code>&lt;=&gt;</code> without them. Other tools and other people may not share your assumptions about precedence; parentheses cost nothing.</span></p></div>
+
+<h3 id="parenthesizer"><span class="es">Parentizador: cómo lee el parser tu fórmula</span><span class="en">Parenthesizer: how the parser reads your formula</span></h3>
+<p><span class="es">Escribe una restricción (usa los nombres que quieras) y verás la fórmula con <b>todos</b> los paréntesis que el parser añade implícitamente, y cuántas de las combinaciones de sus variables la satisfacen.</span><span class="en">Type a constraint (use any names you like) and you will see the formula with <b>all</b> the parentheses the parser adds implicitly, and how many combinations of its variables satisfy it.</span></p>
+<div class="step-viz" id="paren">
+<input type="text" value="!A & B | C => D <=> E" spellcheck="false" aria-label="constraint">
+<div class="outp" data-o="out"></div>
+<div data-o="sat" style="color:var(--mute)"></div>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('paren'), inp = box.querySelector('input');
+  const KW = new Set(['namespace', 'include', 'imports', 'features', 'constraints', 'constraint', 'as', 'mandatory', 'optional', 'alternative', 'or', 'cardinality', 'Boolean', 'Integer', 'Real', 'String', 'true', 'false', 'sum', 'avg', 'len', 'floor', 'ceil']);
+  const full = (e) => {
+    if (e.op === 'ref') return /^[\p{L}_][\p{L}\p{N}_]*$/u.test(e.name) ? e.name : '"' + e.name + '"';
+    if (e.op === '!') return '!' + full(e.a);
+    if (e.b) return '(' + full(e.a) + ' ' + e.op + ' ' + full(e.b) + ')';
+    throw new Error('only Boolean operators');
+  };
+  const ev = (e, s) => e.op === 'ref' ? s[e.name] : e.op === '!' ? !ev(e.a, s) : e.op === '&' ? ev(e.a, s) && ev(e.b, s) : e.op === '|' ? ev(e.a, s) || ev(e.b, s) : e.op === '=>' ? !ev(e.a, s) || ev(e.b, s) : ev(e.a, s) === ev(e.b, s);
+  function upd() {
+    const es = document.documentElement.dataset.lang === 'es';
+    const src = inp.value;
+    const names = [...new Set((src.replace(/"[^"]*"/g, ' ').match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []).filter((n) => !KW.has(n)))];
+    (src.match(/"[^"]*"/g) || []).forEach((q) => names.push(q.slice(1, -1)));
+    const uniq = [...new Set(names)];
+    const out = box.querySelector('[data-o=out]'), sat = box.querySelector('[data-o=sat]');
+    try {
+      if (!uniq.length) throw new Error(es ? 'Escribe una fórmula' : 'Type a formula');
+      if (uniq.length > 12) throw new Error(es ? 'Demasiadas variables (máx. 12)' : 'Too many variables (max 12)');
+      const q = (n) => (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(n) ? n : '"' + n + '"');
+      const m = UVL.parse('features\n    __R\n        optional\n' + uniq.map((n) => '            ' + q(n)).join('\n') + '\nconstraints\n    ' + src + '\n');
+      const e = m.constraints[0];
+      out.className = 'outp'; out.textContent = full(e);
+      let k = 0; const N = uniq.length;
+      for (let i = 0; i < (1 << N); i++) { const s = {}; uniq.forEach((n, j) => (s[n] = !!(i >> j & 1))); if (ev(e, s)) k++; }
+      sat.textContent = (es ? 'Satisfacen la fórmula ' : 'Assignments satisfying it: ') + k + (es ? ' de ' : ' of ') + (1 << N) + (es ? ' asignaciones de ' : ', over ') + uniq.join(', ');
+    } catch (err) { out.className = 'outp err'; out.textContent = '✖ ' + err.message; sat.textContent = ''; }
+  }
+  inp.addEventListener('input', upd); document.addEventListener('langchange', upd); upd();
+})();
+</script>
+<p><span class="es">Prueba: <code>A =&gt; B =&gt; C</code>, <code>A | B &amp; C</code>, <code>!A | B</code> frente a <code>!(A | B)</code>, o <code>A &lt;=&gt; B &lt;=&gt; C</code> (que, curiosamente, es verdadera cuando un número impar de las tres es verdadero: ¡compruébalo!).</span><span class="en">Try: <code>A =&gt; B =&gt; C</code>, <code>A | B &amp; C</code>, <code>!A | B</code> versus <code>!(A | B)</code>, or <code>A &lt;=&gt; B &lt;=&gt; C</code> (which, curiously, is true when an odd number of the three are true… check it!).</span></p>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cómo lee UVL la restricción <code>A =&gt; B =&gt; C</code>?</span><span class="en">How does UVL read the constraint <code>A =&gt; B =&gt; C</code>?</span></p>
+<ol><li><code>A =&gt; (B =&gt; C)</code></li><li><code>(A =&gt; B) =&gt; C</code></li><li><code>(A =&gt; B) &amp; (B =&gt; C)</code></li><li><span class="es">Es un error de sintaxis.</span><span class="en">It is a syntax error.</span></li></ol>
+<p class="why"><span class="es">Los operadores binarios son asociativos por la izquierda. La opción 3 («cadena» de implicaciones) es lo que muchos esperan, pero hay que escribirla como dos restricciones o con <code>&amp;</code>.</span><span class="en">Binary operators are left-associative. Option 3 (a “chain” of implications) is what many expect, but it must be written as two constraints or with <code>&amp;</code>.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Cuál es la lectura de <code>!A &amp; B | C</code>?</span><span class="en">What is the reading of <code>!A &amp; B | C</code>?</span></p>
+<ol><li><code>!(A &amp; B | C)</code></li><li><code>!A &amp; (B | C)</code></li><li><code>((!A) &amp; B) | C</code></li><li><code>!(A &amp; B) | C</code></li></ol>
+<p class="why"><span class="es"><code>!</code> se aplica solo al operando inmediato; luego <code>&amp;</code>, y por último <code>|</code>.</span><span class="en"><code>!</code> applies only to the immediate operand; then <code>&amp;</code>, and finally <code>|</code>.</span></p>
+</div>
+
+<h2 id="patterns"><span class="es">Patrones de restricciones</span><span class="en">Constraint patterns</span></h2>
+<p><span class="es">La gran mayoría de las restricciones de modelos reales siguen unos pocos patrones. Apréndelos como plantillas:</span><span class="en">The vast majority of constraints in real models follow a few patterns. Learn them as templates:</span></p>
+<table>
+<tr><th><span class="es">Patrón</span><span class="en">Pattern</span></th><th>UVL</th><th><span class="es">Prohíbe</span><span class="en">Forbids</span></th></tr>
+<tr><td><span class="es">A requiere B</span><span class="en">A requires B</span></td><td><code>A =&gt; B</code></td><td><span class="es">A sin B</span><span class="en">A without B</span></td></tr>
+<tr><td><span class="es">A excluye B</span><span class="en">A excludes B</span></td><td><code>A =&gt; !B</code> ≡ <code>!(A &amp; B)</code> ≡ <code>B =&gt; !A</code></td><td><span class="es">A y B juntas</span><span class="en">A and B together</span></td></tr>
+<tr><td><span class="es">Dependencia mutua</span><span class="en">Mutual dependency</span></td><td><code>A &lt;=&gt; B</code></td><td><span class="es">una sin la otra</span><span class="en">one without the other</span></td></tr>
+<tr><td><span class="es">A requiere al menos uno de B, C</span><span class="en">A requires at least one of B, C</span></td><td><code>A =&gt; B | C</code></td><td><span class="es">A sin B ni C</span><span class="en">A with neither B nor C</span></td></tr>
+<tr><td><span class="es">A requiere B y C</span><span class="en">A requires B and C</span></td><td><code>A =&gt; B &amp; C</code></td><td><span class="es">A sin alguna de las dos</span><span class="en">A missing either one</span></td></tr>
+<tr><td><span class="es">A y B juntas requieren C</span><span class="en">A and B together require C</span></td><td><code>A &amp; B =&gt; C</code></td><td><span class="es">A y B sin C</span><span class="en">A and B without C</span></td></tr>
+<tr><td><span class="es">A excluye que B y C vayan juntas</span><span class="en">A rules out B and C together</span></td><td><code>A =&gt; !(B &amp; C)</code></td><td><span class="es">A, B y C a la vez</span><span class="en">A, B and C all at once</span></td></tr>
+<tr><td><span class="es">Como mucho una de A, B, C</span><span class="en">At most one of A, B, C</span></td><td><code>!(A &amp; B)</code>, <code>!(A &amp; C)</code>, <code>!(B &amp; C)</code></td><td><span class="es">dos o más</span><span class="en">two or more</span></td></tr>
+<tr><td><span class="es">Al menos una de A, B, C</span><span class="en">At least one of A, B, C</span></td><td><code>A | B | C</code></td><td><span class="es">ninguna</span><span class="en">none</span></td></tr>
+<tr><td><span class="es">A nunca (feature prohibida)</span><span class="en">A never (forbidden feature)</span></td><td><code>!A</code></td><td><span class="es">A</span><span class="en">A</span></td></tr>
+</table>
+<p><span class="es">Todos los patrones en un mismo modelo. Abre la pestaña <b>Lógica</b> para ver cómo quedan como fórmulas, y la pestaña <b>CNF</b> para ver las cláusulas que generan.</span><span class="en">All the patterns in one model. Open the <b>Logic</b> tab to see them as formulas, and the <b>CNF</b> tab to see the clauses they generate.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,logic,cnf,analysis" data-height="470">
+features
+    Laptop {abstract}
+        mandatory
+            CPU {abstract}
+                alternative
+                    Celeron
+                    i5
+                    i7
+            Screen {abstract}
+                alternative
+                    FHD
+                    "4K"
+        optional
+            GPU
+            Thunderbolt
+            Dock
+            Fingerprint
+            FaceID
+            "Big battery"
+
+constraints
+    "4K" => GPU                       // requires
+    Celeron => !GPU                   // excludes
+    Dock <=> Thunderbolt              // mutual dependency
+    GPU => i5 | i7                    // at least one of (redundant here: why?)
+    GPU & "4K" => "Big battery"       // A and B together require C
+    !(Fingerprint & FaceID)           // excludes, symmetric form
+</script>
+<div class="pro"><p><span class="es">La restricción <code>GPU =&gt; i5 | i7</code> ya es consecuencia de otras dos reglas: <code>Celeron =&gt; !GPU</code> y el grupo alternativo de la CPU. Si hay GPU no puede haber Celeron, así que la CPU es i5 o i7. Bórrala y verás que el número de configuraciones no cambia: es <b>redundante</b>. Hablaremos de ello más abajo.</span><span class="en">The constraint <code>GPU =&gt; i5 | i7</code> already follows from two other rules: <code>Celeron =&gt; !GPU</code> and the CPU's alternative group. With a GPU there can be no Celeron, so the CPU is i5 or i7. Delete it and you will see that the number of configurations does not change: it is <b>redundant</b>. More on this below.</span></p></div>
+
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Cuál de estas restricciones <b>no</b> expresa «A excluye B»?</span><span class="en">Which of these constraints does <b>not</b> express “A excludes B”?</span></p>
+<ol><li><code>A =&gt; !B</code></li><li><code>B =&gt; !A</code></li><li><code>!(A &amp; B)</code></li><li><code>!A =&gt; B</code></li></ol>
+<p class="why"><span class="es"><code>!A =&gt; B</code> equivale a <code>A | B</code> («al menos una de las dos»), que es casi lo contrario. Las otras tres son equivalentes entre sí.</span><span class="en"><code>!A =&gt; B</code> is equivalent to <code>A | B</code> (“at least one of the two”), almost the opposite. The other three are equivalent to each other.</span></p>
+</div>
+
+<h2 id="anomalies"><span class="es">Cuando las restricciones rompen el modelo</span><span class="en">When constraints break the model</span></h2>
+<p><span class="es">Una restricción no solo elimina las combinaciones que pretendías. Combinada con el árbol y con otras restricciones puede tener efectos mucho más drásticos. Las tres anomalías clásicas, de menos a más grave:</span><span class="en">A constraint does not just remove the combinations you intended. Combined with the tree and other constraints it can have much more drastic effects. The three classic anomalies, from least to most severe:</span></p>
+
+<h3 id="false-optional"><span class="es">Feature falsa opcional</span><span class="en">False-optional feature</span></h3>
+<p><span class="es">Una feature declarada opcional en el árbol pero presente en <em>todas</em> las configuraciones. Aquí la batería es obligatoria y requiere el cargador, así que el cargador, aunque está en el grupo <code>optional</code>, siempre está. El árbol miente al lector.</span><span class="en">A feature declared optional in the tree yet present in <em>every</em> configuration. Here the battery is mandatory and requires the charger, so the charger, although in the <code>optional</code> group, is always in. The tree lies to the reader.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="260">
+features
+    Laptop
+        mandatory
+            Battery
+        optional
+            Charger
+            Bag
+
+constraints
+    Battery => Charger
+</script>
+
+<h3 id="dead"><span class="es">Feature muerta</span><span class="en">Dead feature</span></h3>
+<p><span class="es">Una feature que no aparece en <em>ninguna</em> configuración válida. Suele ser un error: alguien la añadió, pero ningún cliente podrá pedirla nunca. Aquí la cámara requiere a la vez la pantalla HD y la básica, que se excluyen por el grupo alternativo:</span><span class="en">A feature that appears in <em>no</em> valid configuration. It is usually an error: someone added it, but no customer will ever be able to order it. Here the camera requires both the HD and the basic screen, which exclude each other through the alternative group:</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="300">
+features
+    Phone
+        mandatory
+            Screen
+                alternative
+                    Basic
+                    HD
+        optional
+            Camera
+            GPS
+
+constraints
+    Camera => HD
+    Camera => Basic
+</script>
+<p><span class="es">Una feature muerta arrastra a todo su subárbol: si <code>Camera</code> tuviera hijos, también estarían muertos. Y las muertes se propagan por las restricciones: cualquier feature que requiera <code>Camera</code> también muere. Añade <code>GPS =&gt; Camera</code> y mira la pestaña <b>Análisis</b>.</span><span class="en">A dead feature drags its whole subtree along: if <code>Camera</code> had children, they would be dead too. And deaths propagate through constraints: any feature requiring <code>Camera</code> dies as well. Add <code>GPS =&gt; Camera</code> and look at the <b>Analysis</b> tab.</span></p>
+
+<h3 id="void"><span class="es">Modelo vacío (<i>void</i>)</span><span class="en">Void model</span></h3>
+<p><span class="es">El caso extremo: ninguna configuración es válida. Basta con que una restricción contradiga algo obligatorio. Aquí el enganche es obligatorio, pero ni el motor eléctrico ni el diésel lo admiten, y el motor debe ser uno de los dos:</span><span class="en">The extreme case: no configuration is valid. It is enough for a constraint to contradict something mandatory. Here the tow bar is mandatory, but neither the electric nor the diesel engine allows it, and the engine must be one of the two:</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="320">
+features
+    Truck
+        mandatory
+            Engine
+                alternative
+                    Electric
+                    Diesel
+            "Tow bar"
+
+constraints
+    Electric => !"Tow bar"
+    Diesel => !"Tow bar"
+</script></div>
+<div class="warn"><p><span class="es">Ninguna de las dos restricciones es absurda por separado; el problema es su combinación con el árbol. Por eso el análisis automático (lección 08) es imprescindible: en modelos con cientos de restricciones nadie detecta estas contradicciones a ojo. Repara el modelo cambiando una sola restricción.</span><span class="en">Neither constraint is absurd on its own; the problem is their combination with the tree. That is why automated analysis (lesson 08) is essential: in models with hundreds of constraints nobody spots these contradictions by eye. Repair the model by changing a single constraint.</span></p></div>
+
+<h2 id="redundant"><span class="es">Restricciones redundantes</span><span class="en">Redundant constraints</span></h2>
+<p><span class="es">Una restricción es <b>redundante</b> si eliminarla no cambia el conjunto de configuraciones válidas: ya era consecuencia del árbol o de otras restricciones. No es un error lógico, pero añade ruido, oculta la intención y se queda desfasada cuando el modelo evoluciona. Las más frecuentes:</span><span class="en">A constraint is <b>redundant</b> if removing it does not change the set of valid configurations: it already followed from the tree or from other constraints. It is not a logical error, but it adds noise, hides intent and goes stale as the model evolves. The most frequent:</span></p>
+<ul>
+<li><span class="es">Repetir la relación hijo ⇒ padre: <code>Camera =&gt; Media</code> cuando <code>Camera</code> es hija de <code>Media</code>.</span><span class="en">Restating child ⇒ parent: <code>Camera =&gt; Media</code> when <code>Camera</code> is a child of <code>Media</code>.</span></li>
+<li><span class="es">Repetir un grupo: <code>Basic =&gt; !HD</code> cuando ya son hermanas en un <code>alternative</code>.</span><span class="en">Restating a group: <code>Basic =&gt; !HD</code> when they are already siblings in an <code>alternative</code>.</span></li>
+<li><span class="es">Requerir algo que es core: <code>GPS =&gt; Calls</code> cuando <code>Calls</code> es obligatoria bajo la raíz.</span><span class="en">Requiring something core: <code>GPS =&gt; Calls</code> when <code>Calls</code> is mandatory under the root.</span></li>
+<li><span class="es">Consecuencias transitivas: <code>A =&gt; C</code> junto a <code>A =&gt; B</code> y <code>B =&gt; C</code>.</span><span class="en">Transitive consequences: <code>A =&gt; C</code> next to <code>A =&gt; B</code> and <code>B =&gt; C</code>.</span></li>
+</ul>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="440">
+features
+    Phone
+        mandatory
+            Calls
+            Screen
+                alternative
+                    Basic
+                    Color
+                    HD
+        optional
+            GPS
+            Media
+                or
+                    Camera
+                    MP3
+
+constraints
+    Camera => HD
+    GPS => !Basic
+    // the four below are redundant: delete them, the count stays at 14
+    Camera => Media
+    Basic => !HD
+    GPS => Calls
+    Camera => !Basic
+</script>
+<div class="tip"><p><span class="es">Truco para detectar una restricción redundante: bórrala y comprueba que el número de configuraciones no cambia. Formalmente, la restricción φ es redundante si el resto del modelo M' implica φ, es decir, si M' ∧ ¬φ es insatisfacible. Las herramientas de análisis lo hacen automáticamente.</span><span class="en">Trick to detect a redundant constraint: delete it and check that the number of configurations does not change. Formally, constraint φ is redundant if the rest of the model M' implies φ, i.e. if M' ∧ ¬φ is unsatisfiable. Analysis tools do this automatically.</span></p></div>
+
+<h2 id="tree-vs-ctc"><span class="es">¿Grupo o restricción?</span><span class="en">Group or constraint?</span></h2>
+<p><span class="es">Todo lo que expresa el árbol se podría escribir con restricciones sobre features planas, pero sería mucho peor. Compara estos dos modelos: el primero usa un grupo alternativo; el segundo, cuatro restricciones. Tienen el mismo número de configuraciones, pero solo uno se entiende de un vistazo, se dibuja bien y comunica la decisión «elige un motor».</span><span class="en">Everything the tree expresses could be written as constraints over flat features, but it would be much worse. Compare these two models: the first uses an alternative group; the second, four constraints. They have the same number of configurations, but only one is understood at a glance, draws properly and communicates the decision “choose an engine”.</span></p>
+<div class="two">
+<div><script type="text/uvl" data-lab data-tabs="diagram,all">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+</script></div>
+<div><script type="text/uvl" data-lab data-tabs="diagram,all">
+features
+    Car
+        optional
+            Petrol
+            Diesel
+            Electric
+
+constraints
+    Petrol | Diesel | Electric
+    !(Petrol & Diesel)
+    !(Petrol & Electric)
+    !(Diesel & Electric)
+</script></div>
+</div>
+<table>
+<tr><th><span class="es">Usa la estructura del árbol cuando…</span><span class="en">Use tree structure when…</span></th><th><span class="es">Usa una restricción cuando…</span><span class="en">Use a constraint when…</span></th></tr>
+<tr><td><span class="es">las features son variantes de un mismo concepto (hermanas bajo un padre que les da nombre).</span><span class="en">the features are variants of one concept (siblings under a parent that names them).</span></td><td><span class="es">la regla relaciona features de ramas distintas del árbol.</span><span class="en">the rule relates features from different branches of the tree.</span></td></tr>
+<tr><td><span class="es">la regla es «todas», «cualquiera», «exactamente una», «al menos una» o «entre n y m».</span><span class="en">the rule is “all”, “any”, “exactly one”, “at least one” or “between n and m”.</span></td><td><span class="es">la regla es condicional (<i>si… entonces…</i>) o mezcla varias features.</span><span class="en">the rule is conditional (<i>if… then…</i>) or mixes several features.</span></td></tr>
+<tr><td><span class="es">la relación es de descomposición (A <i>tiene</i> B, B <i>es un tipo de</i> A).</span><span class="en">the relation is decomposition (A <i>has</i> B, B <i>is a kind of</i> A).</span></td><td><span class="es">la relación es técnica o de negocio (compatibilidad, licencias, normativa).</span><span class="en">the relation is technical or business-driven (compatibility, licensing, regulation).</span></td></tr>
+</table>
+<div class="note"><p><span class="es">Una buena métrica de calidad es la proporción de restricciones cross-tree respecto al número de features (<i>cross-tree constraint ratio</i>). Los modelos reales suelen tener bastantes menos restricciones que features; si tu modelo tiene muchas más, probablemente le falta estructura en el árbol.</span><span class="en">A good quality metric is the ratio of cross-tree constraints to the number of features (<i>cross-tree constraint ratio</i>). Real models usually have considerably fewer constraints than features; if yours has many more, the tree is probably missing structure.</span></p></div>
+
+<h2 id="natural"><span class="es">De requisitos en lenguaje natural a restricciones</span><span class="en">From natural-language requirements to constraints</span></h2>
+<p><span class="es">Los requisitos llegan en frases, a menudo ambiguas. Esta tabla recoge las construcciones más habituales y su traducción. Atención especial a «solo si», que se traduce al revés de lo que parece:</span><span class="en">Requirements arrive as sentences, often ambiguous ones. This table collects the most common phrasings and their translation. Pay special attention to “only if”, which translates the opposite way from what it seems:</span></p>
+<table class="nl">
+<tr><th><span class="es">Frase</span><span class="en">Sentence</span></th><th>UVL</th></tr>
+<tr><td><span class="es">A necesita / requiere / depende de B</span><span class="en">A needs / requires / depends on B</span></td><td><code>A =&gt; B</code></td></tr>
+<tr><td><span class="es">Si A, entonces B</span><span class="en">If A, then B</span></td><td><code>A =&gt; B</code></td></tr>
+<tr><td><span class="es">A solo si B</span><span class="en">A only if B</span></td><td><code>A =&gt; B</code></td></tr>
+<tr><td><span class="es">A si B</span><span class="en">A if B</span></td><td><code>B =&gt; A</code></td></tr>
+<tr><td><span class="es">A si y solo si B; A y B van siempre juntas</span><span class="en">A if and only if B; A and B always go together</span></td><td><code>A &lt;=&gt; B</code></td></tr>
+<tr><td><span class="es">A es incompatible con B; A y B no pueden combinarse</span><span class="en">A is incompatible with B; A and B cannot be combined</span></td><td><code>!(A &amp; B)</code></td></tr>
+<tr><td><span class="es">B es obligatoria salvo que haya A</span><span class="en">B is required unless A is present</span></td><td><code>!A =&gt; B</code> <span class="es">(≡ <code>A | B</code>)</span><span class="en">(≡ <code>A | B</code>)</span></td></tr>
+<tr><td><span class="es">Con A hay que elegir B o C (o ambas)</span><span class="en">With A you must choose B or C (or both)</span></td><td><code>A =&gt; B | C</code></td></tr>
+<tr><td><span class="es">Con A hay que elegir B o C, pero no ambas</span><span class="en">With A you must choose B or C, but not both</span></td><td><code>A =&gt; (B | C) &amp; !(B &amp; C)</code></td></tr>
+<tr><td><span class="es">A no se ofrece (todavía)</span><span class="en">A is not offered (yet)</span></td><td><code>!A</code></td></tr>
+</table>
+
+<h3 id="worked"><span class="es">Ejemplo resuelto: un configurador de bicicletas</span><span class="en">Worked example: a bike configurator</span></h3>
+<p><span class="es">El equipo de producto nos pasa estos requisitos. Para cada uno, decidimos si va en el árbol o como restricción, y lo traducimos:</span><span class="en">The product team hands us these requirements. For each one we decide whether it goes in the tree or as a constraint, and translate it:</span></p>
+<ol>
+<li><span class="es">«Las bicis eléctricas necesitan frenos de disco.» → <code>Electric =&gt; Disc</code>.</span><span class="en">“Electric bikes need disc brakes.” → <code>Electric =&gt; Disc</code>.</span></li>
+<li><span class="es">«El cuadro de carbono no admite portabultos.» → <code>Carbon =&gt; !Rack</code>.</span><span class="en">“The carbon frame does not take a rack.” → <code>Carbon =&gt; !Rack</code>.</span></li>
+<li><span class="es">«Las luces se ofrecen solo si hay batería o dinamo.» → «A solo si B» → <code>Lights =&gt; Electric | Dynamo</code>.</span><span class="en">“Lights are offered only if there is a battery or a dynamo.” → “A only if B” → <code>Lights =&gt; Electric | Dynamo</code>.</span></li>
+<li><span class="es">«El modelo de reparto lleva siempre portabultos y cesta, y ambos solo se venden en el modelo de reparto.» → <code>Cargo &lt;=&gt; Rack &amp; Basket</code>. Ojo a la precedencia: <code>&amp;</code> antes que <code>&lt;=&gt;</code>, así que se lee <code>Cargo &lt;=&gt; (Rack &amp; Basket)</code>; ponemos los paréntesis para que quede claro.</span><span class="en">“The cargo model always has a rack and a basket, and both are only sold with the cargo model.” → <code>Cargo &lt;=&gt; Rack &amp; Basket</code>. Mind precedence: <code>&amp;</code> before <code>&lt;=&gt;</code>, so it reads <code>Cargo &lt;=&gt; (Rack &amp; Basket)</code>; we add the parentheses for clarity.</span></li>
+<li><span class="es">«Hay que elegir exactamente un tipo de freno.» → No es una restricción: es un grupo <code>alternative</code> bajo <code>Brakes</code>.</span><span class="en">“Exactly one brake type must be chosen.” → Not a constraint: it is an <code>alternative</code> group under <code>Brakes</code>.</span></li>
+</ol>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="500">
+features
+    Bike {abstract}
+        mandatory
+            Frame {abstract}
+                alternative
+                    Aluminium
+                    Carbon
+            Brakes {abstract}
+                alternative
+                    Rim
+                    Disc
+        optional
+            Electric
+            Dynamo
+            Lights
+            Rack
+            Basket
+            Cargo
+
+constraints
+    Electric => Disc                    // 1
+    Carbon => !Rack                     // 2
+    Lights => Electric | Dynamo         // 3
+    Cargo <=> (Rack & Basket)           // 4
+</script>
+<div class="tip"><p><span class="es">Comenta cada restricción con el requisito del que sale (número de ticket, frase original). Cuando dentro de un año alguien pregunte «¿por qué no puedo pedir carbono con portabultos?», la respuesta estará en el modelo.</span><span class="en">Annotate each constraint with the requirement it comes from (ticket number, original sentence). When someone asks a year from now “why can't I order carbon with a rack?”, the answer will be in the model.</span></p></div>
+
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">«El modo turbo está disponible solo si el motor es V8.» ¿Qué restricción es?</span><span class="en">“Turbo mode is available only if the engine is a V8.” Which constraint is it?</span></p>
+<ol><li><code>Turbo =&gt; V8</code></li><li><code>V8 =&gt; Turbo</code></li><li><code>Turbo &lt;=&gt; V8</code></li><li><code>!(Turbo &amp; V8)</code></li></ol>
+<p class="why"><span class="es">«A solo si B» = «si A, entonces B». El V8 sin turbo sigue estando permitido.</span><span class="en">“A only if B” = “if A, then B”. A V8 without turbo is still allowed.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Si <code>A</code> no está seleccionada, la restricción <code>A =&gt; B</code>…</span><span class="en">If <code>A</code> is not selected, the constraint <code>A =&gt; B</code>…</span></p>
+<ol><li><span class="es">obliga a deseleccionar B.</span><span class="en">forces B to be deselected.</span></li><li><span class="es">obliga a seleccionar B.</span><span class="en">forces B to be selected.</span></li><li><span class="es">se cumple, sea cual sea el valor de B.</span><span class="en">holds, whatever the value of B.</span></li><li><span class="es">hace el modelo vacío.</span><span class="en">makes the model void.</span></li></ol>
+<p class="why"><span class="es">Con el antecedente falso, la implicación es verdadera. La restricción solo actúa cuando A está.</span><span class="en">With a false antecedent the implication is true. The constraint only acts when A is in.</span></p>
+</div>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Car","Engine","Petrol","Electric","Gearbox","Manual","Automatic","Tow bar","Sport","Navigation","Radio"],"minConstraints":3,"never":[["Electric","Tow bar"]],"implies":[["Sport","Automatic"],["Navigation","Radio"],["Radio","Navigation"]],"valid":[["Car","Engine","Petrol","Gearbox","Automatic","Sport","Tow bar"],["Car","Engine","Electric","Gearbox","Manual","Navigation","Radio"],["Car","Engine","Petrol","Gearbox","Manual"]],"invalid":[["Car","Engine","Electric","Gearbox","Manual","Tow bar"],["Car","Engine","Petrol","Gearbox","Manual","Sport"],["Car","Engine","Petrol","Gearbox","Manual","Radio"]],"noDead":true}'>
+<h4><span class="es">Tres requisitos de un coche</span><span class="en">Three car requirements</span></h4>
+<p><span class="es">Añade la sección <code>constraints</code> con estos requisitos:</span><span class="en">Add the <code>constraints</code> section with these requirements:</span></p>
+<ol>
+<li><span class="es">El motor eléctrico es incompatible con el enganche (<code>"Tow bar"</code>).</span><span class="en">The electric engine is incompatible with the tow bar (<code>"Tow bar"</code>).</span></li>
+<li><span class="es">El paquete <code>Sport</code> solo se vende con cambio automático.</span><span class="en">The <code>Sport</code> package is only sold with an automatic gearbox.</span></li>
+<li><span class="es">El navegador y la radio van siempre juntos.</span><span class="en">Navigation and radio always go together.</span></li>
+</ol>
+<script type="text/uvl" data-lab data-height="360">
+features
+    Car {abstract}
+        mandatory
+            Engine {abstract}
+                alternative
+                    Petrol
+                    Electric
+            Gearbox {abstract}
+                alternative
+                    Manual
+                    Automatic
+        optional
+            "Tow bar"
+            Sport
+            Navigation
+            Radio
+</script>
+<p class="hint"><span class="es">(1) excluye; (2) «solo si» → implicación desde <code>Sport</code>; (3) equivalencia. Recuerda las comillas en <code>"Tow bar"</code>.</span><span class="en">(1) excludes; (2) “only if” → implication from <code>Sport</code>; (3) equivalence. Remember the quotes on <code>"Tow bar"</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    Car {abstract}
+        mandatory
+            Engine {abstract}
+                alternative
+                    Petrol
+                    Electric
+            Gearbox {abstract}
+                alternative
+                    Manual
+                    Automatic
+        optional
+            "Tow bar"
+            Sport
+            Navigation
+            Radio
+
+constraints
+    Electric => !"Tow bar"
+    Sport => Automatic
+    Navigation <=> Radio
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Shop","Catalogue","Payment","Card","PayPal","Invoice","Accounts","Wishlist","Recommendations","Analytics"],"minConstraints":4,"implies":[["Wishlist","Accounts"],["Recommendations","Accounts"],["Recommendations","Analytics"],["Invoice","Accounts"]],"never":[["PayPal","Invoice"]],"valid":[["Shop","Catalogue","Payment","Card"],["Shop","Catalogue","Payment","Card","Invoice","Accounts","Wishlist","Recommendations","Analytics"],["Shop","Catalogue","Payment","PayPal","Analytics"]],"invalid":[["Shop","Catalogue","Payment","Card","Wishlist"],["Shop","Catalogue","Payment","Card","Accounts","Recommendations"],["Shop","Catalogue","Payment","PayPal","Invoice","Accounts"]],"noDead":true}'>
+<h4><span class="es">Requisitos de una tienda online</span><span class="en">Online shop requirements</span></h4>
+<p><span class="es">Traduce estos requisitos a restricciones sobre el modelo:</span><span class="en">Translate these requirements into constraints over the model:</span></p>
+<ol>
+<li><span class="es">La lista de deseos solo tiene sentido si los clientes tienen cuenta.</span><span class="en">The wishlist only makes sense if customers have accounts.</span></li>
+<li><span class="es">Las recomendaciones necesitan cuentas y analítica.</span><span class="en">Recommendations need accounts and analytics.</span></li>
+<li><span class="es">El pago por factura (<code>Invoice</code>) solo se ofrece a clientes con cuenta.</span><span class="en">Paying by invoice (<code>Invoice</code>) is only offered to customers with an account.</span></li>
+<li><span class="es">Por un acuerdo comercial, <code>PayPal</code> y <code>Invoice</code> no pueden ofrecerse a la vez.</span><span class="en">Because of a business agreement, <code>PayPal</code> and <code>Invoice</code> cannot both be offered.</span></li>
+</ol>
+<script type="text/uvl" data-lab data-height="360">
+features
+    Shop
+        mandatory
+            Catalogue
+            Payment
+                or
+                    Card
+                    PayPal
+                    Invoice
+        optional
+            Accounts
+            Wishlist
+            Recommendations
+            Analytics
+</script>
+<p class="hint"><span class="es">Cuatro restricciones: tres implicaciones (una de ellas con <code>&amp;</code> en el consecuente) y una exclusión.</span><span class="en">Four constraints: three implications (one of them with <code>&amp;</code> in the consequent) and one exclusion.</span></p>
+<script type="text/plain" class="solution">
+features
+    Shop
+        mandatory
+            Catalogue
+            Payment
+                or
+                    Card
+                    PayPal
+                    Invoice
+        optional
+            Accounts
+            Wishlist
+            Recommendations
+            Analytics
+
+constraints
+    Wishlist => Accounts
+    Recommendations => Accounts & Analytics
+    Invoice => Accounts
+    !(PayPal & Invoice)
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["App","Login","Password","SSO","Premium","TwoFactor","Offline"],"noDead":true,"implies":[["Premium","TwoFactor"],["TwoFactor","Password"],["Premium","Password"]],"never":[["Offline","SSO"]],"valid":[["App","Login","Password","Premium","TwoFactor","Offline"],["App","Login","SSO"]],"maxConstraints":4}'>
+<h4><span class="es">Repara la feature muerta</span><span class="en">Repair the dead feature</span></h4>
+<p><span class="es">Los requisitos de esta app son: (a) la cuenta <code>Premium</code> requiere doble factor (<code>TwoFactor</code>); (b) el doble factor solo funciona con login por contraseña (<code>Password</code>); (c) <code>Premium</code> exige login por contraseña; (d) el modo <code>Offline</code> es incompatible con <code>SSO</code>. Abre la pestaña <b>Análisis</b>: <code>Premium</code> está muerta. Encuentra la restricción mal traducida y corrígela.</span><span class="en">This app's requirements are: (a) the <code>Premium</code> account requires two-factor authentication (<code>TwoFactor</code>); (b) two-factor only works with password login (<code>Password</code>); (c) <code>Premium</code> demands password login; (d) <code>Offline</code> mode is incompatible with <code>SSO</code>. Open the <b>Analysis</b> tab: <code>Premium</code> is dead. Find the mistranslated constraint and fix it.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="360">
+features
+    App
+        mandatory
+            Login
+                alternative
+                    Password
+                    SSO
+        optional
+            Premium
+            TwoFactor
+            Offline
+
+constraints
+    Premium => TwoFactor
+    TwoFactor => !Password
+    Premium => Password
+    Offline => !SSO
+</script>
+<p class="hint"><span class="es">La segunda restricción dice lo contrario del requisito (b). Una vez corregida, ¿te sobra alguna? (Pista: (c) es consecuencia de (a) y (b).)</span><span class="en">The second constraint says the opposite of requirement (b). Once fixed, is any of them superfluous? (Hint: (c) follows from (a) and (b).)</span></p>
+<script type="text/plain" class="solution">
+features
+    App
+        mandatory
+            Login
+                alternative
+                    Password
+                    SSO
+        optional
+            Premium
+            TwoFactor
+            Offline
+
+constraints
+    Premium => TwoFactor
+    TwoFactor => Password
+    Premium => Password      // redundant: follows from the two above
+    Offline => !SSO
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Truck","Engine","Electric","Diesel","Tow bar"],"notVoid":true,"noDead":true,"never":[["Electric","Tow bar"]],"maxConstraints":2}'>
+<h4><span class="es">Rescata el modelo vacío</span><span class="en">Rescue the void model</span></h4>
+<p><span class="es">Este es el camión de antes, que no tiene ninguna configuración válida. El requisito real es: «el motor eléctrico no admite enganche». Deja el enganche como opcional o corrige las restricciones para que el modelo vuelva a tener configuraciones y ninguna feature muerta, manteniendo que eléctrico y enganche nunca vayan juntos.</span><span class="en">This is the truck from before, which has no valid configuration. The real requirement is: “the electric engine does not take a tow bar”. Make the tow bar optional or fix the constraints so the model has configurations again and no dead feature, while keeping electric and tow bar never together.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="320">
+features
+    Truck
+        mandatory
+            Engine
+                alternative
+                    Electric
+                    Diesel
+            "Tow bar"
+
+constraints
+    Electric => !"Tow bar"
+    Diesel => !"Tow bar"
+</script>
+<p class="hint"><span class="es">Borra <code>Diesel =&gt; !"Tow bar"</code> (no es un requisito real). Si mantienes el enganche obligatorio, <code>Electric</code> quedará muerta: muévelo a un grupo <code>optional</code>.</span><span class="en">Delete <code>Diesel =&gt; !"Tow bar"</code> (it is not a real requirement). If you keep the tow bar mandatory, <code>Electric</code> will be dead: move it into an <code>optional</code> group.</span></p>
+<script type="text/plain" class="solution">
+features
+    Truck
+        mandatory
+            Engine
+                alternative
+                    Electric
+                    Diesel
+        optional
+            "Tow bar"
+
+constraints
+    Electric => !"Tow bar"
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Qué palabra clave usa UVL para «A requiere B»?</span><span class="en">Which keyword does UVL use for “A requires B”?</span></p>
+<ol><li><code>A requires B</code></li><li><span class="es">Ninguna: se escribe <code>A =&gt; B</code>.</span><span class="en">None: it is written <code>A =&gt; B</code>.</span></li><li><code>A -&gt; B</code></li><li><code>requires(A, B)</code></li></ol>
+<p class="why"><span class="es">UVL solo tiene operadores lógicos: <code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>.</span><span class="en">UVL only has logical operators: <code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es"><code>Media</code> tiene un grupo <code>or</code> con <code>Camera</code> y <code>MP3</code>. La restricción <code>Camera =&gt; Media</code> es…</span><span class="en"><code>Media</code> has an <code>or</code> group with <code>Camera</code> and <code>MP3</code>. The constraint <code>Camera =&gt; Media</code> is…</span></p>
+<ol><li><span class="es">necesaria: sin ella <code>Camera</code> podría ir sin <code>Media</code>.</span><span class="en">necessary: without it <code>Camera</code> could go without <code>Media</code>.</span></li><li><span class="es">contradictoria: hace el modelo vacío.</span><span class="en">contradictory: it makes the model void.</span></li><li><span class="es">redundante: el árbol ya impone hijo ⇒ padre.</span><span class="en">redundant: the tree already enforces child ⇒ parent.</span></li><li><span class="es">un error de sintaxis.</span><span class="en">a syntax error.</span></li></ol>
+<p class="why"><span class="es">Toda feature implica a su padre por la semántica del árbol. Repetirlo no cambia nada.</span><span class="en">Every feature implies its parent by the tree semantics. Restating it changes nothing.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Una feature está en el grupo <code>optional</code>, pero el análisis dice que aparece en el 100&nbsp;% de las configuraciones. Es una feature…</span><span class="en">A feature is in the <code>optional</code> group, but the analysis says it appears in 100&nbsp;% of configurations. It is a…</span></p>
+<ol><li><span class="es">falsa opcional</span><span class="en">false-optional feature</span></li><li><span class="es">muerta</span><span class="en">dead feature</span></li><li><span class="es">abstracta</span><span class="en">abstract feature</span></li><li><span class="es">redundante</span><span class="en">redundant feature</span></li></ol>
+<p class="why"><span class="es">Las restricciones la fuerzan siempre, aunque el árbol diga que es opcional. Conviene moverla a <code>mandatory</code> o revisar la restricción que la fuerza.</span><span class="en">Constraints always force it, even though the tree says it is optional. Move it to <code>mandatory</code> or review the constraint forcing it.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">Tres features hermanas bajo el mismo padre; hay que elegir exactamente una. ¿Cómo lo modelarías?</span><span class="en">Three sibling features under the same parent; exactly one must be chosen. How would you model it?</span></p>
+<ol><li><span class="es">Grupo <code>optional</code> y tres restricciones de exclusión.</span><span class="en"><code>optional</code> group and three exclusion constraints.</span></li><li><span class="es">Grupo <code>or</code> y una restricción <code>A &lt;=&gt; !B</code>.</span><span class="en"><code>or</code> group and an <code>A &lt;=&gt; !B</code> constraint.</span></li><li><span class="es">Grupo <code>mandatory</code> y restricciones.</span><span class="en"><code>mandatory</code> group and constraints.</span></li><li><span class="es">Grupo <code>alternative</code>, sin restricciones.</span><span class="en"><code>alternative</code> group, no constraints.</span></li></ol>
+<p class="why"><span class="es">Si la regla es estructural y entre hermanas, va en el árbol. Las restricciones se reservan para relaciones entre ramas.</span><span class="en">If the rule is structural and among siblings, it belongs in the tree. Constraints are reserved for relations across branches.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cómo se lee <code>A &amp; B =&gt; C | D</code>?</span><span class="en">How does <code>A &amp; B =&gt; C | D</code> read?</span></p>
+<ol><li><code>A &amp; (B =&gt; C) | D</code></li><li><code>(A &amp; B) =&gt; (C | D)</code></li><li><code>A &amp; ((B =&gt; C) | D)</code></li><li><code>((A &amp; B) =&gt; C) | D</code></li></ol>
+<p class="why"><span class="es"><code>&amp;</code> y <code>|</code> tienen más precedencia que <code>=&gt;</code>, así que se agrupan primero a cada lado de la flecha.</span><span class="en"><code>&amp;</code> and <code>|</code> bind tighter than <code>=&gt;</code>, so they group first on each side of the arrow.</span></p>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<ul>
+<li><span class="es">Restricciones: sección <code>constraints</code> al final, una fórmula por línea; deben cumplirse todas.</span><span class="en">Constraints: <code>constraints</code> section at the end, one formula per line; all must hold.</span></li>
+<li><span class="es">Operadores de mayor a menor precedencia: <code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>; binarios asociativos por la izquierda. Usa paréntesis.</span><span class="en">Operators from highest to lowest precedence: <code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>; binary ones are left-associative. Use parentheses.</span></li>
+<li><span class="es">Requiere = <code>A =&gt; B</code>; excluye = <code>!(A &amp; B)</code>; dependencia mutua = <code>A &lt;=&gt; B</code>.</span><span class="en">Requires = <code>A =&gt; B</code>; excludes = <code>!(A &amp; B)</code>; mutual dependency = <code>A &lt;=&gt; B</code>.</span></li>
+<li><span class="es">Las restricciones pueden crear falsas opcionales, features muertas y modelos vacíos: analiza siempre.</span><span class="en">Constraints can create false-optional features, dead features and void models: always analyse.</span></li>
+<li><span class="es">Evita las restricciones redundantes y usa el árbol para lo estructural.</span><span class="en">Avoid redundant constraints and use the tree for structural rules.</span></li>
+<li><span class="es">«A solo si B» es <code>A =&gt; B</code>; «A si B» es <code>B =&gt; A</code>.</span><span class="en">“A only if B” is <code>A =&gt; B</code>; “A if B” is <code>B =&gt; A</code>.</span></li>
+</ul>
+<p><span class="es">Siguiente paso: <a href="05-attributes-types.html">lección 05, atributos, tipos y cardinalidades</a>.</span><span class="en">Next step: <a href="05-attributes-types.html">lesson 05, attributes, types and cardinalities</a>.</span></p>
+</main>
+</body>
+</html>

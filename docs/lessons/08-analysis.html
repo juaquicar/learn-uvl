@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08 · Automated analysis — learnUVL</title>
+<meta name="description" content="Automated analysis of feature models: void models, valid configurations, counting, core, dead and false-optional features, atomic sets, redundancy, explanations, propagation, uniform sampling and t-wise coverage.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.wbox { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 1.2em 0; }
+.wbox h4 { margin: 0 0 .5em; }
+.wbox label { cursor: pointer; }
+.wrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: .4em 0; }
+.okc { color: var(--green); font-weight: 700; }
+.koc { color: var(--red); font-weight: 700; }
+.hist { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(3, minmax(90px, 1fr)); gap: 3px 10px; font-size: .82rem; align-items: center; }
+.hist .hb { position: relative; height: 14px; background: var(--bg3); border-radius: 4px; overflow: hidden; }
+.hist .hb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acc2); border-radius: 4px; }
+.hist .hb.c1 i { background: var(--acc); } .hist .hb.c2 i { background: var(--orange); }
+.hist .hb b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--gold); }
+.hist .hh { font-weight: 700; color: var(--mute); }
+.mono { font-family: var(--mono); font-size: .85rem; }
+.feat-tree label { display: block; font-family: var(--mono); font-size: .88rem; }
+.steplog { font-family: var(--mono); font-size: .82rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
+.cov { height: 16px; background: var(--bg3); border-radius: 6px; overflow: hidden; margin: .2em 0 .6em; }
+.cov i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); }
+</style>
+</head>
+<body data-page="lesson" data-lesson="08-analysis">
+<main>
+<div class="kicker">Lección 08 · Lesson 08</div>
+<h1><span class="es">Análisis automatizado de modelos de características</span><span class="en">Automated analysis of feature models</span></h1>
+<p class="lead"><span class="es">Un modelo UVL no es un dibujo: es una fórmula lógica. Eso significa que podemos <em>hacerle preguntas</em> y que un solver las conteste con certeza matemática. ¿Existe algún producto válido? ¿Qué features no se pueden usar nunca? ¿Por qué? ¿Cuántas variantes hay? ¿Cómo elijo una muestra pequeña que pruebe bien la línea de productos?</span><span class="en">A UVL model is not a drawing: it is a logical formula. That means we can <em>ask it questions</em> and have a solver answer them with mathematical certainty. Is there any valid product? Which features can never be used? Why? How many variants are there? How do I pick a small sample that tests the product line well?</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">El catálogo clásico de operaciones de análisis (Benavides, Segura y Ruiz-Cortés, 2010) y cómo se traduce cada una a llamadas SAT o #SAT.</span><span class="en">The classic catalogue of analysis operations (Benavides, Segura and Ruiz-Cortés, 2010) and how each one translates to SAT or #SAT calls.</span></li>
+<li><span class="es">Detectar modelos vacíos, features core, muertas, falsas opcionales y variantes, y calcular commonality y factor de variabilidad.</span><span class="en">How to detect void models and core, dead, false-optional and variant features, and compute commonality and the variability factor.</span></li>
+<li><span class="es">Qué son los conjuntos atómicos y las restricciones redundantes, y cómo explicar <em>por qué</em> una feature está muerta.</span><span class="en">What atomic sets and redundant constraints are, and how to explain <em>why</em> a feature is dead.</span></li>
+<li><span class="es">Cómo propaga decisiones un configurador.</span><span class="en">How a configurator propagates decisions.</span></li>
+<li><span class="es">Por qué el muestreo ingenuo está sesgado, qué es el muestreo uniforme y qué significa cubrir interacciones <i>t-wise</i>.</span><span class="en">Why naive sampling is biased, what uniform sampling is and what covering <i>t-wise</i> interactions means.</span></li>
+</ul></div>
+
+<h2 id="questions"><span class="es">Analizar es hacer preguntas a un solver</span><span class="en">Analysis means asking a solver questions</span></h2>
+<p><span class="es">En la lección 07 viste que un modelo UVL booleano se traduce a una fórmula proposicional <b>φ</b> sobre una variable por feature: cada asignación que hace verdadera a φ es una configuración válida. A partir de ahí, casi todas las preguntas que un ingeniero hace sobre una línea de productos se reducen a dos primitivas:</span><span class="en">In lesson 07 you saw that a Boolean UVL model translates into a propositional formula <b>φ</b> with one variable per feature: each assignment that makes φ true is a valid configuration. From there, almost every question an engineer asks about a product line boils down to two primitives:</span></p>
+<ul>
+<li><span class="es"><b>SAT</b>: ¿es satisfacible φ ∧ (supuestos)? Devuelve sí/no y, si es sí, un ejemplo.</span><span class="en"><b>SAT</b>: is φ ∧ (assumptions) satisfiable? Returns yes/no and, if yes, a witness.</span></li>
+<li><span class="es"><b>#SAT</b>: ¿cuántas asignaciones satisfacen φ ∧ (supuestos)? Devuelve un número exacto (a menudo gigantesco).</span><span class="en"><b>#SAT</b>: how many assignments satisfy φ ∧ (assumptions)? Returns an exact (often gigantic) number.</span></li>
+</ul>
+<p><span class="es">El trabajo de referencia es la revisión de <b>Benavides, Segura y Ruiz-Cortés</b>, <i>"Automated analysis of feature models 20 years later: A literature review"</i> (Information Systems, 2010), que cataloga una treintena de operaciones. Estas son las que más se usan en la práctica:</span><span class="en">The reference work is the survey by <b>Benavides, Segura and Ruiz-Cortés</b>, <i>"Automated analysis of feature models 20 years later: A literature review"</i> (Information Systems, 2010), which catalogues some thirty operations. These are the ones used most in practice:</span></p>
+<table>
+<tr><th><span class="es">Operación</span><span class="en">Operation</span></th><th><span class="es">Pregunta</span><span class="en">Question</span></th><th><span class="es">Formulación</span><span class="en">Formulation</span></th></tr>
+<tr><td><span class="es">Modelo vacío (void)</span><span class="en">Void model</span></td><td><span class="es">¿Hay al menos un producto válido?</span><span class="en">Is there at least one valid product?</span></td><td><code>SAT(φ)</code></td></tr>
+<tr><td><span class="es">Configuración válida</span><span class="en">Valid configuration</span></td><td><span class="es">¿Esta selección completa cumple las reglas?</span><span class="en">Does this full selection satisfy the rules?</span></td><td><span class="es">evaluar φ(σ)</span><span class="en">evaluate φ(σ)</span></td></tr>
+<tr><td><span class="es">Configuración parcial válida</span><span class="en">Valid partial configuration</span></td><td><span class="es">¿Se puede completar lo elegido hasta ahora?</span><span class="en">Can what has been chosen so far be completed?</span></td><td><code>SAT(φ ∧ choices)</code></td></tr>
+<tr><td><span class="es">Número de productos</span><span class="en">Number of products</span></td><td><span class="es">¿Cuántas configuraciones válidas hay?</span><span class="en">How many valid configurations exist?</span></td><td><code>#SAT(φ)</code></td></tr>
+<tr><td><span class="es">Features core</span><span class="en">Core features</span></td><td><span class="es">¿Qué está en todos los productos?</span><span class="en">What is in every product?</span></td><td><code>¬SAT(φ ∧ ¬f)</code></td></tr>
+<tr><td><span class="es">Features muertas</span><span class="en">Dead features</span></td><td><span class="es">¿Qué no aparece en ningún producto?</span><span class="en">What appears in no product?</span></td><td><code>¬SAT(φ ∧ f)</code></td></tr>
+<tr><td><span class="es">Falsas opcionales</span><span class="en">False-optional</span></td><td><span class="es">¿Qué es opcional en el árbol pero está siempre?</span><span class="en">What is optional in the tree yet always present?</span></td><td><code>¬SAT(φ ∧ parent(f) ∧ ¬f)</code></td></tr>
+<tr><td><span class="es">Conjuntos atómicos</span><span class="en">Atomic sets</span></td><td><span class="es">¿Qué features van siempre juntas?</span><span class="en">Which features always go together?</span></td><td><code>¬SAT(φ ∧ (f ⊕ g))</code></td></tr>
+<tr><td><span class="es">Commonality</span><span class="en">Commonality</span></td><td><span class="es">¿En qué fracción de productos está f?</span><span class="en">In what fraction of products is f?</span></td><td><code>#SAT(φ ∧ f) / #SAT(φ)</code></td></tr>
+<tr><td><span class="es">Redundancia</span><span class="en">Redundancy</span></td><td><span class="es">¿Sobra esta restricción?</span><span class="en">Is this constraint superfluous?</span></td><td><code>¬SAT(φ<sub>−c</sub> ∧ ¬c)</code></td></tr>
+<tr><td><span class="es">Explicaciones</span><span class="en">Explanations</span></td><td><span class="es">¿Por qué está muerta f? ¿Por qué el modelo es vacío?</span><span class="en">Why is f dead? Why is the model void?</span></td><td><span class="es">conjuntos mínimos insatisfacibles</span><span class="en">minimal unsatisfiable subsets</span></td></tr>
+<tr><td><span class="es">Propagación</span><span class="en">Propagation</span></td><td><span class="es">Tras mis decisiones, ¿qué queda forzado o prohibido?</span><span class="en">After my choices, what is forced or forbidden?</span></td><td><span class="es">core/muertas bajo supuestos</span><span class="en">core/dead under assumptions</span></td></tr>
+<tr><td><span class="es">Muestreo</span><span class="en">Sampling</span></td><td><span class="es">Dame k productos representativos</span><span class="en">Give me k representative products</span></td><td><span class="es">#SAT (uniforme) o algoritmos t-wise</span><span class="en">#SAT (uniform) or t-wise algorithms</span></td></tr>
+</table>
+<div class="note"><p><span class="es">Todo lo que ves en esta lección lo calcula, en tu navegador, el motor didáctico <code>uvl.js</code>: CNF exacta + un contador #SAT exacto. Para modelos industriales (miles de features) se usan solvers SAT industriales y compiladores de conocimiento (d-DNNF), que es lo que hace <a href="11-counting.html">countless</a>. Las preguntas son las mismas; cambia la maquinaria.</span><span class="en">Everything you see in this lesson is computed in your browser by the teaching engine <code>uvl.js</code>: exact CNF + an exact #SAT counter. For industrial models (thousands of features) people use industrial SAT solvers and knowledge compilers (d-DNNF), which is what <a href="11-counting.html">countless</a> does. The questions are the same; the machinery changes.</span></p></div>
+
+<h2 id="void"><span class="es">Modelo vacío (void)</span><span class="en">Void model</span></h2>
+<p><span class="es">Un modelo es <b>vacío</b> (<i>void</i>) si no admite <em>ninguna</em> configuración válida: φ es insatisfacible. Es el defecto más grave posible, porque cualquier otro análisis deja de tener sentido (en un modelo vacío, todas las features son a la vez core y muertas de forma vacua). Casi nunca se escribe a propósito: aparece cuando dos equipos añaden restricciones que, combinadas, se contradicen con el árbol.</span><span class="en">A model is <b>void</b> if it admits <em>no</em> valid configuration: φ is unsatisfiable. It is the worst possible defect, because every other analysis becomes meaningless (in a void model every feature is vacuously both core and dead). It is almost never written on purpose: it shows up when two teams add constraints that, combined, contradict the tree.</span></p>
+<div data-expect-error>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,logic" data-title-es="Un modelo vacío: tres reglas razonables, ningún producto" data-title-en="A void model: three reasonable rules, no product">
+features
+    Router
+        mandatory
+            Firmware
+                alternative
+                    Stable
+                    Beta
+        optional
+            Wifi6
+            Mesh
+
+constraints
+    Router => Mesh
+    Mesh => Wifi6
+    Wifi6 => Beta
+    Stable
+</script>
+</div>
+<p><span class="es">Ninguna regla es absurda por separado: <code>Router =&gt; Mesh</code> (todos los routers llevan mesh), <code>Mesh =&gt; Wifi6</code>, <code>Wifi6 =&gt; Beta</code> (el driver está en beta) y <code>Stable</code> (marketing exige firmware estable). Juntas obligan a <code>Beta</code> y <code>Stable</code> a la vez, que el grupo <code>alternative</code> prohíbe. Borra cualquiera de las cuatro y el modelo revive.</span><span class="en">No rule is absurd on its own: <code>Router =&gt; Mesh</code> (every router ships mesh), <code>Mesh =&gt; Wifi6</code>, <code>Wifi6 =&gt; Beta</code> (the driver is in beta) and <code>Stable</code> (marketing demands stable firmware). Together they force <code>Beta</code> and <code>Stable</code> at once, which the <code>alternative</code> group forbids. Delete any of the four and the model comes back to life.</span></p>
+<div class="warn"><p><span class="es">Fíjate en que la restricción <code>Stable</code> es una fórmula de un solo literal: es legal en UVL y significa “Stable siempre”. También lo es <code>Router =&gt; Mesh</code>: como la raíz está siempre, convierte a <code>Mesh</code> en obligatoria aunque en el árbol aparezca como <code>optional</code>. Ese es el origen de las <em>falsas opcionales</em>, que verás enseguida.</span><span class="en">Note that the constraint <code>Stable</code> is a single-literal formula: it is legal UVL and means “Stable always”. So is <code>Router =&gt; Mesh</code>: since the root is always present, it makes <code>Mesh</code> mandatory even though the tree shows it as <code>optional</code>. That is where <em>false-optional</em> features come from, as you will see shortly.</span></p></div>
+
+<h2 id="valid"><span class="es">Configuraciones válidas y parciales</span><span class="en">Valid and partial configurations</span></h2>
+<p><span class="es">Comprobar una configuración <b>completa</b> es barato: basta con evaluar φ con los valores dados, cláusula a cláusula. Comprobar una configuración <b>parcial</b> (algunas features decididas y otras no) es una pregunta SAT de verdad: ¿existe alguna forma de completar lo que falta? El widget usa el modelo de una tienda online. Marca features y observa ambas respuestas.</span><span class="en">Checking a <b>full</b> configuration is cheap: just evaluate φ with the given values, clause by clause. Checking a <b>partial</b> configuration (some features decided, others not) is a genuine SAT question: is there any way to complete what is missing? The widget uses the model of an online shop. Tick features and watch both answers.</span></p>
+<pre class="code uvl">
+features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations =&gt; Search
+    Mobile =&gt; Card
+    Transfer =&gt; !Mobile
+</pre>
+<div class="wbox" id="chk">
+  <h4><span class="es">Comprobador de configuraciones</span><span class="en">Configuration checker</span></h4>
+  <div class="two"><div class="feat-tree" data-o="tree"></div><div data-o="res"></div></div>
+</div>
+<script>
+(function () {
+  const SRC = `features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations => Search
+    Mobile => Card
+    Transfer => !Mobile`;
+  const T = (es, en) => LearnUVL.t(es, en), E = LearnUVL.esc;
+  const box = document.getElementById('chk');
+  const m = UVL.load(SRC), an = new UVL.Analyzer(m);
+  const depth = {}; const w = (f, d) => { depth[f.name] = d; f.groups.forEach((g) => g.children.forEach((c) => w(c, d + 1))); }; w(m.root, 0);
+  const sel = new Set(['Shop', 'Catalog', 'Payment', 'Card', 'Mobile', 'Transfer']);
+  function render() {
+    box.querySelector('[data-o=tree]').innerHTML = an.names.map((n) => `<label style="padding-left:${depth[n] * 18}px"><input type="checkbox" data-n="${E(n)}" ${sel.has(n) ? 'checked' : ''}> ${E(n)}</label>`).join('');
+    box.querySelectorAll('input').forEach((i) => (i.onchange = () => { i.checked ? sel.add(i.dataset.n) : sel.delete(i.dataset.n); render(); }));
+    const r = an.check([...sel]);
+    const ext = an.count(Object.fromEntries([...sel].map((n) => [n, true])));
+    box.querySelector('[data-o=res]').innerHTML =
+      `<p><b>${T('Como configuración completa', 'As a full configuration')}</b> ${T('(lo no marcado = descartado):', '(unticked = deselected):')}<br>` +
+      (r.ok ? `<span class="okc">✔ ${T('válida', 'valid')}</span>` : `<span class="koc">✖ ${T('inválida', 'invalid')}</span> — ${T('reglas violadas:', 'violated rules:')}<br>${r.reasons.map((x) => `<code>${E(x)}</code>`).join('<br>')}`) + '</p>' +
+      `<p><b>${T('Como configuración parcial', 'As a partial configuration')}</b> ${T('(lo no marcado = sin decidir):', '(unticked = undecided):')}<br>` +
+      (ext > 0n ? `<span class="okc">✔ ${T('se puede completar', 'can be completed')}</span> ${T('de', 'in')} <b>${ext}</b> ${T('formas', 'ways')}` : `<span class="koc">✖ ${T('no se puede completar: ya es contradictoria', 'cannot be completed: it is already contradictory')}</span>`) + '</p>';
+  }
+  document.addEventListener('langchange', render); render();
+})();
+</script>
+<p><span class="es">Con la selección inicial (Card, Mobile y Transfer) la configuración es inválida <em>y</em> la parcial tampoco se puede completar: <code>Transfer =&gt; !Mobile</code> ya está roto. Desmarca <code>Transfer</code>: como completa es válida; como parcial admite varias compleciones (las que añaden PayPal, Search, Recommendations…). Esa diferencia es exactamente la que necesita un configurador interactivo.</span><span class="en">With the initial selection (Card, Mobile and Transfer) the configuration is invalid <em>and</em> the partial one cannot be completed either: <code>Transfer =&gt; !Mobile</code> is already broken. Untick <code>Transfer</code>: as a full configuration it is valid; as a partial one it admits several completions (those adding PayPal, Search, Recommendations…). That difference is exactly what an interactive configurator needs.</span></p>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Una configuración parcial <i>{Mobile = sí}</i> en el modelo de la tienda es…</span><span class="en">A partial configuration <i>{Mobile = yes}</i> in the shop model is…</span></p>
+<ol><li><span class="es">inválida, porque falta Card.</span><span class="en">invalid, because Card is missing.</span></li><li><span class="es">válida: existe al menos una compleción (por ejemplo, añadiendo Card).</span><span class="en">valid: at least one completion exists (for example, adding Card).</span></li><li><span class="es">indefinida: las parciales no se pueden analizar.</span><span class="en">undefined: partial configurations cannot be analysed.</span></li></ol>
+<p class="why"><span class="es">Una parcial es válida si <code>φ ∧ Mobile</code> es satisfacible. Que Card no esté marcada todavía no la invalida: la propagación la marcará como forzada.</span><span class="en">A partial configuration is valid if <code>φ ∧ Mobile</code> is satisfiable. Card not being ticked yet does not invalidate it: propagation will mark it as forced.</span></p>
+</div>
+
+<h2 id="count"><span class="es">Número de configuraciones</span><span class="en">Number of configurations</span></h2>
+<p><span class="es">Contar es la operación más informativa y la más cara: #SAT es #P-completo, una clase de complejidad por encima de NP. Aun así, los contadores modernos (sharpSAT-TD, d4, compiladores d-DNNF) cuentan modelos reales con miles de features en segundos. Saber el número sirve para estimar el esfuerzo de prueba, comparar versiones de un modelo (¿esta restricción nueva elimina 3 productos o 3 millones?) y es la base del muestreo uniforme y de la commonality.</span><span class="en">Counting is the most informative and most expensive operation: #SAT is #P-complete, a complexity class above NP. Even so, modern counters (sharpSAT-TD, d4, d-DNNF compilers) count real models with thousands of features in seconds. Knowing the number helps estimate testing effort, compare model versions (does this new constraint remove 3 products or 3 million?) and it is the basis of uniform sampling and commonality.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,all,diagram" data-title-es="La tienda: 27 configuraciones" data-title-en="The shop: 27 configurations">
+features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations => Search
+    Mobile => Card
+    Transfer => !Mobile
+</script>
+<div class="tip"><p><span class="es">Experimento: comenta <code>Transfer =&gt; !Mobile</code> con <code>//</code> al principio de la línea. El número sube de 27 a 33. La diferencia (6) es exactamente el número de productos que esa regla elimina: así se mide el <em>impacto</em> de una restricción antes de aprobarla en una revisión de código.</span><span class="en">Experiment: comment out <code>Transfer =&gt; !Mobile</code> with <code>//</code> at the start of the line. The number goes from 27 up to 33. The difference (6) is exactly the number of products that rule removes: that is how you measure a constraint's <em>impact</em> before approving it in a code review.</span></p></div>
+<p><span class="es">La lección <a href="11-counting.html">11</a> está dedicada por completo a cómo se cuenta de verdad (DPLL con caché de componentes, d-DNNF) y a countless.</span><span class="en">Lesson <a href="11-counting.html">11</a> is entirely devoted to how counting is really done (DPLL with component caching, d-DNNF) and to countless.</span></p>
+
+<h2 id="anomalies"><span class="es">Core, muertas, falsas opcionales y variantes</span><span class="en">Core, dead, false-optional and variant features</span></h2>
+<p><span class="es">Cada feature cae exactamente en una de tres categorías según en cuántas configuraciones aparece (sea <i>N</i> el total):</span><span class="en">Each feature falls into exactly one of three categories according to how many configurations it appears in (let <i>N</i> be the total):</span></p>
+<table>
+<tr><th><span class="es">Categoría</span><span class="en">Category</span></th><th><span class="es">Definición</span><span class="en">Definition</span></th><th><span class="es">¿Es un problema?</span><span class="en">Is it a problem?</span></th></tr>
+<tr><td><b>Core</b></td><td><span class="es">Aparece en las <i>N</i> configuraciones.</span><span class="en">Appears in all <i>N</i> configurations.</span></td><td><span class="es">No, si es la raíz o cuelga de obligatorias. Sí, si en el árbol parecía opcional (falsa opcional).</span><span class="en">No, if it is the root or hangs from mandatory features. Yes, if the tree made it look optional (false-optional).</span></td></tr>
+<tr><td><b><span class="es">Muerta</span><span class="en">Dead</span></b></td><td><span class="es">No aparece en ninguna configuración.</span><span class="en">Appears in no configuration.</span></td><td><span class="es">Casi siempre: es código, documentación y pruebas que nadie podrá usar.</span><span class="en">Almost always: it is code, documentation and tests nobody can use.</span></td></tr>
+<tr><td><b><span class="es">Variante</span><span class="en">Variant</span></b></td><td><span class="es">Aparece en algunas, pero no en todas.</span><span class="en">Appears in some but not all.</span></td><td><span class="es">No: es la variabilidad real.</span><span class="en">No: it is the actual variability.</span></td></tr>
+</table>
+<p><span class="es">Una <b>falsa opcional</b> es una feature que el árbol declara opcional (o miembro de un grupo) pero que, por las restricciones, está siempre que está su padre. El modelo miente: el diagrama promete una elección que no existe. Mira este portátil:</span><span class="en">A <b>false-optional</b> feature is one the tree declares optional (or as a group member) but which, because of the constraints, is present whenever its parent is. The model lies: the diagram promises a choice that does not exist. Look at this laptop:</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,all" data-height="430" data-title-es="Un portátil con una feature muerta y una falsa opcional" data-title-en="A laptop with a dead and a false-optional feature">
+features
+    Laptop
+        mandatory
+            CPU
+                alternative
+                    Intel
+                    AMD
+                    ARM
+            OS
+                alternative
+                    Windows
+                    Linux
+                    macOS
+        optional
+            Touchscreen
+            Battery
+            GPU
+
+constraints
+    macOS <=> ARM
+    Touchscreen => Battery
+    Windows => Touchscreen
+    Linux => Battery
+    macOS => Battery
+    GPU => Windows
+    Windows => Intel
+    GPU => AMD
+</script>
+<ul>
+<li><span class="es"><b>Battery</b> es falsa opcional: cada uno de los tres sistemas operativos acaba exigiéndola (Windows a través de Touchscreen). Como el grupo de OS es obligatorio, Battery está siempre. Si eso es lo que se quería, muévela a <code>mandatory</code>; si no, alguna de las tres reglas sobra.</span><span class="en"><b>Battery</b> is false-optional: each of the three operating systems ends up requiring it (Windows via Touchscreen). Since the OS group is mandatory, Battery is always there. If that is intended, move it under <code>mandatory</code>; if not, one of the three rules is wrong.</span></li>
+<li><span class="es"><b>GPU</b> está muerta: exige Windows, Windows exige Intel, y a la vez GPU exige AMD. Intel y AMD están en un grupo alternativo. Dos reglas escritas por dos equipos distintos, ambas razonables, matan la feature.</span><span class="en"><b>GPU</b> is dead: it requires Windows, Windows requires Intel, and GPU also requires AMD. Intel and AMD are in an alternative group. Two rules written by two different teams, both reasonable, kill the feature.</span></li>
+<li><span class="es"><b>ARM</b> y <b>macOS</b> son variantes, pero van siempre juntas (<code>&lt;=&gt;</code>): forman un <em>conjunto atómico</em>.</span><span class="en"><b>ARM</b> and <b>macOS</b> are variant, but they always go together (<code>&lt;=&gt;</code>): they form an <em>atomic set</em>.</span></li>
+</ul>
+<p><span class="es">¿Cómo lo calcula una herramienta? Con una llamada SAT por feature (o una sola compilación a d-DNNF y luego pasadas lineales). Para la feature <i>f</i>: si <code>φ ∧ f</code> es insatisfacible, <i>f</i> está muerta; si <code>φ ∧ ¬f</code> es insatisfacible, es core. Los solvers incrementales reutilizan lo aprendido entre llamadas, y un truco clásico reduce el número de llamadas: cada solución encontrada demuestra de golpe que todas las features que contiene <em>no</em> están muertas.</span><span class="en">How does a tool compute this? With one SAT call per feature (or a single d-DNNF compilation followed by linear passes). For feature <i>f</i>: if <code>φ ∧ f</code> is unsatisfiable, <i>f</i> is dead; if <code>φ ∧ ¬f</code> is unsatisfiable, it is core. Incremental solvers reuse what they learn between calls, and a classic trick reduces the number of calls: every solution found proves at once that all the features it contains are <em>not</em> dead.</span></p>
+<pre class="code">
+# dead and core features with a SAT solver (pseudo-code)
+alive = set(); not_core = set()
+for f in features:
+    if f not in alive:
+        sol = SAT(phi &amp; f)               # one witness containing f?
+        if sol is None: dead.add(f)
+        else: alive |= selected(sol); not_core |= deselected(sol)
+    if f not in not_core and f not in dead:
+        sol = SAT(phi &amp; !f)
+        if sol is None: core.add(f)
+        else: not_core |= deselected(sol); alive |= selected(sol)
+false_optional = [f for f in core if not forced_by_tree(f)]
+</pre>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">En el portátil, si borras la restricción <code>GPU =&gt; AMD</code>, ¿qué pasa con GPU?</span><span class="en">In the laptop, if you delete the constraint <code>GPU =&gt; AMD</code>, what happens to GPU?</span></p>
+<ol><li><span class="es">Sigue muerta.</span><span class="en">It stays dead.</span></li><li><span class="es">Pasa a ser core.</span><span class="en">It becomes core.</span></li><li><span class="es">Pasa a ser variante: aparece en configuraciones con Windows e Intel.</span><span class="en">It becomes variant: it appears in configurations with Windows and Intel.</span></li><li><span class="es">El modelo se vuelve vacío.</span><span class="en">The model becomes void.</span></li></ol>
+<p class="why"><span class="es">Sin esa regla, GPU solo exige Windows (y por tanto Intel y Touchscreen y Battery), lo cual es satisfacible pero no obligatorio. Pruébalo en el laboratorio.</span><span class="en">Without that rule, GPU only requires Windows (and therefore Intel, Touchscreen and Battery), which is satisfiable but not compulsory. Try it in the lab.</span></p>
+</div>
+
+<h2 id="commonality"><span class="es">Commonality y factor de variabilidad</span><span class="en">Commonality and variability factor</span></h2>
+<p><span class="es">Dos métricas cuantitativas que salen directamente del conteo:</span><span class="en">Two quantitative metrics that come straight from counting:</span></p>
+<ul>
+<li><span class="es"><b>Commonality</b> de una feature: <code>comm(f) = #SAT(φ ∧ f) / #SAT(φ)</code>. Un 100 % es core, un 0 % es muerta. Una feature al 2 % es exótica: quizá no merece el mismo esfuerzo de prueba que una al 90 %.</span><span class="en"><b>Commonality</b> of a feature: <code>comm(f) = #SAT(φ ∧ f) / #SAT(φ)</code>. 100 % is core, 0 % is dead. A feature at 2 % is exotic: maybe it does not deserve the same testing effort as one at 90 %.</span></li>
+<li><span class="es"><b>Factor de variabilidad</b> del modelo: <code>VF = #SAT(φ) / 2<sup>n</sup></code>, con <i>n</i> features. Mide qué fracción de todas las combinaciones posibles es válida. La tienda tiene 27 / 2<sup>9</sup> ≈ 5,3 %; los modelos reales tienen factores minúsculos (10<sup>−100</sup> y menos), lo que tiene una consecuencia práctica enorme para el muestreo, como verás.</span><span class="en"><b>Variability factor</b> of the model: <code>VF = #SAT(φ) / 2<sup>n</sup></code>, with <i>n</i> features. It measures what fraction of all possible combinations is valid. The shop has 27 / 2<sup>9</sup> ≈ 5.3 %; real models have minuscule factors (10<sup>−100</sup> and less), which has a huge practical consequence for sampling, as you will see.</span></li>
+</ul>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-pct data-title-es="Commonality: mira las barras y los porcentajes del diagrama" data-title-en="Commonality: look at the bars and the percentages in the diagram">
+features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations => Search
+    Mobile => Card
+    Transfer => !Mobile
+</script>
+<div class="wbox" id="vf">
+  <h4><span class="es">Calculadora del factor de variabilidad</span><span class="en">Variability factor calculator</span></h4>
+  <div data-o="out" class="mono"></div>
+</div>
+<script>
+(function () {
+  const models = {
+    'Shop': `features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations => Search
+    Mobile => Card
+    Transfer => !Mobile`,
+    'Laptop': `features
+    Laptop
+        mandatory
+            CPU
+                alternative
+                    Intel
+                    AMD
+                    ARM
+            OS
+                alternative
+                    Windows
+                    Linux
+                    macOS
+        optional
+            Touchscreen
+            Battery
+            GPU
+constraints
+    macOS <=> ARM
+    Touchscreen => Battery
+    Windows => Touchscreen
+    Linux => Battery
+    macOS => Battery
+    GPU => Windows
+    Windows => Intel
+    GPU => AMD`,
+    '20 × alternative(3)': 'features\n    R\n        mandatory\n' + Array.from({ length: 20 }, (_, i) => `            G${i}\n                alternative\n                    G${i}a\n                    G${i}b\n                    G${i}c`).join('\n'),
+  };
+  const T = (es, en) => LearnUVL.t(es, en);
+  const box = document.getElementById('vf');
+  function render() {
+    box.querySelector('[data-o=out]').innerHTML = '<table><tr><th>' + T('Modelo', 'Model') + '</th><th>n</th><th>#SAT(φ)</th><th>2<sup>n</sup></th><th>VF</th></tr>' + Object.entries(models).map(([k, s]) => {
+      const an = new UVL.Analyzer(UVL.load(s)); const c = an.count(); const n = an.names.length; const all = 1n << BigInt(n);
+      const vf = Number(c) / Number(all);
+      return `<tr><td>${k}</td><td>${n}</td><td>${UVL.prettyBig(c)}</td><td>${UVL.prettyBig(all)}</td><td><b>${vf < 1e-3 ? vf.toExponential(2) : (vf * 100).toFixed(2) + ' %'}</b></td></tr>`;
+    }).join('') + '</table><p style="font-family:var(--sans);color:var(--mute)">' + T('Con 20 grupos alternativos de 3 hay 3<sup>20</sup> ≈ 3.5 × 10<sup>9</sup> productos, pero 81 features: solo uno de cada ~10<sup>15</sup> vectores de bits es válido.', 'With 20 alternative groups of 3 there are 3<sup>20</sup> ≈ 3.5 × 10<sup>9</sup> products, but 81 features: only one in ~10<sup>15</sup> bit vectors is valid.') + '</p>';
+  }
+  document.addEventListener('langchange', render); render();
+})();
+</script>
+
+<h2 id="atomic"><span class="es">Conjuntos atómicos</span><span class="en">Atomic sets</span></h2>
+<p><span class="es">Un <b>conjunto atómico</b> es un grupo maximal de features que, en todas las configuraciones válidas, están o todas presentes o todas ausentes. Desde el punto de vista del análisis se comportan como <em>una sola variable</em>, así que se pueden fusionar para simplificar el modelo antes de muestrearlo o contarlo. La definición clásica (Zhang et al.; Segura, 2008) los calcula sobre el árbol: una feature y sus hijos obligatorios forman un conjunto atómico. La versión semántica, más fuerte, también tiene en cuenta las restricciones: <i>f</i> y <i>g</i> están en el mismo conjunto si <code>φ ∧ (f ⊕ g)</code> es insatisfacible.</span><span class="en">An <b>atomic set</b> is a maximal group of features that, in every valid configuration, are either all present or all absent. For analysis purposes they behave like <em>a single variable</em>, so they can be merged to simplify the model before sampling or counting it. The classic definition (Zhang et al.; Segura, 2008) computes them on the tree: a feature and its mandatory children form an atomic set. The semantic version, which is stronger, also takes constraints into account: <i>f</i> and <i>g</i> are in the same set if <code>φ ∧ (f ⊕ g)</code> is unsatisfiable.</span></p>
+<div id="atomlab">
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="Edita el modelo: los conjuntos atómicos se recalculan debajo" data-title-en="Edit the model: the atomic sets are recomputed below">
+features
+    Server
+        mandatory
+            Kernel
+                mandatory
+                    Scheduler
+            Network
+        optional
+            TLS
+            Certificates
+            Monitoring
+                optional
+                    Alerts
+
+constraints
+    TLS <=> Certificates
+</script>
+</div>
+<div class="wbox" id="atomicbox"><h4><span class="es">Conjuntos atómicos (semánticos) del modelo de arriba</span><span class="en">Atomic sets (semantic) of the model above</span></h4><div data-o="out"></div></div>
+<script>
+(function () {
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const box = document.getElementById("atomicbox");
+  let ta = null;
+  function render() {
+    const out = box.querySelector('[data-o=out]');
+    if (!ta) return;
+    let an;
+    try { an = new UVL.Analyzer(UVL.load(ta.value)); } catch (e) { out.innerHTML = `<p class="koc">${E(e.message)}</p>`; return; }
+    const total = an.count();
+    if (total === 0n) { out.innerHTML = `<p class="koc">${T('Modelo vacío: no hay conjuntos atómicos que calcular.', 'Void model: no atomic sets to compute.')}</p>`; return; }
+    const r = an.report();
+    const live = an.names.filter((n) => !r.dead.includes(n));
+    const sets = [];
+    for (const n of live) {
+      const s = sets.find((S) => an.count({ [S[0]]: true, [n]: false }) === 0n && an.count({ [S[0]]: false, [n]: true }) === 0n);
+      if (s) s.push(n); else sets.push([n]);
+    }
+    out.innerHTML = `<div class="chips">${sets.map((S) => `<span class="chip ${S.length > 1 ? 'core' : 'var'}">{ ${S.map(E).join(', ')} }</span>`).join(' ')}</div>` +
+      (r.dead.length ? `<p>${T('Muertas (aparte):', 'Dead (set aside):')} ${r.dead.map((d) => `<code>${E(d)}</code>`).join(' ')}</p>` : '') +
+      `<p style="color:var(--mute);font-size:.9rem">${an.names.length} features → <b>${sets.length}</b> ${T('variables tras fusionar los conjuntos atómicos.', 'variables after merging the atomic sets.')}</p>`;
+  }
+  document.addEventListener('learnuvl-ready', () => {
+    const host = document.getElementById('atomlab');
+    ta = host.querySelector('textarea');
+    let tm; ta.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(render, 300); });
+    host.querySelector('[data-act=reset]').addEventListener('click', () => setTimeout(render, 50));
+    render();
+  });
+  document.addEventListener('langchange', render);
+})();
+</script>
+<p><span class="es">Prueba a añadir la restricción <code>Monitoring =&gt; Alerts</code>: Monitoring y Alerts pasan a formar un conjunto. Añade después <code>TLS =&gt; Monitoring</code> y <code>Alerts =&gt; TLS</code>: ¡cuatro features colapsan en una sola variable! Un ciclo de implicaciones entre features opcionales siempre produce un conjunto atómico, y en la lección 10 verás que suele ser un <em>smell</em>.</span><span class="en">Try adding the constraint <code>Monitoring =&gt; Alerts</code>: Monitoring and Alerts now form a set. Then add <code>TLS =&gt; Monitoring</code> and <code>Alerts =&gt; TLS</code>: four features collapse into a single variable! A cycle of implications among optional features always produces an atomic set, and in lesson 10 you will see that it is usually a <em>smell</em>.</span></p>
+
+<h2 id="redundancy"><span class="es">Restricciones redundantes</span><span class="en">Redundant constraints</span></h2>
+<p><span class="es">Una restricción <i>c</i> es <b>redundante</b> si quitarla no cambia el conjunto de configuraciones válidas: lo que dice ya se deduce del árbol y del resto de restricciones. Formalmente, si <code>φ<sub>−c</sub> ∧ ¬c</code> es insatisfacible. Como quitar una restricción solo puede <em>añadir</em> configuraciones, basta comparar dos conteos: si <code>#SAT(φ<sub>−c</sub>) = #SAT(φ)</code>, <i>c</i> sobra.</span><span class="en">A constraint <i>c</i> is <b>redundant</b> if removing it does not change the set of valid configurations: what it says already follows from the tree and the other constraints. Formally, if <code>φ<sub>−c</sub> ∧ ¬c</code> is unsatisfiable. Since removing a constraint can only <em>add</em> configurations, comparing two counts is enough: if <code>#SAT(φ<sub>−c</sub>) = #SAT(φ)</code>, <i>c</i> is superfluous.</span></p>
+<p><span class="es">La redundancia no rompe nada, pero tiene un coste: el modelo es más difícil de leer y mantener, y cuando alguien cambia el árbol una regla redundante puede volverse, de repente, decisiva sin que nadie lo note. Ojo con una sutileza: la redundancia es <em>relativa al resto</em>. Dos restricciones pueden ser cada una redundante dada la otra, y aun así no puedes quitar las dos.</span><span class="en">Redundancy breaks nothing, but it has a cost: the model is harder to read and maintain, and when someone changes the tree a redundant rule can suddenly become decisive without anyone noticing. Mind a subtlety: redundancy is <em>relative to the rest</em>. Two constraints can each be redundant given the other, and yet you cannot remove both.</span></p>
+<pre class="code uvl">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Cruise
+            Sport
+constraints
+    TowBar =&gt; Petrol          // C1
+    Sport =&gt; TowBar           // C2
+    Sport =&gt; Electric         // C3
+    Electric =&gt; !TowBar       // C4
+    Sport =&gt; Cruise           // C5
+</pre>
+<div class="wbox" id="redun"><h4><span class="es">Activa y desactiva restricciones</span><span class="en">Switch constraints on and off</span></h4><div data-o="cons" class="wrow"></div><div data-o="out"></div></div>
+
+<h2 id="explanations"><span class="es">Explicaciones: ¿por qué está muerta?</span><span class="en">Explanations: why is it dead?</span></h2>
+<p><span class="es">Saber que <code>Sport</code> está muerta no basta: el ingeniero necesita saber <em>qué reglas</em> la matan para decidir cuál cambiar. Una <b>explicación</b> es un subconjunto <em>mínimo</em> de restricciones que, junto con el árbol, ya produce el defecto. En lógica se llama <b>MUS</b> (<i>minimal unsatisfiable subset</i>) de <code>φ ∧ Sport</code>: si quitas cualquier restricción del subconjunto, el defecto desaparece. Un defecto puede tener <em>varias</em> explicaciones, y para repararlo hay que romperlas todas (eso es un <i>diagnóstico</i>, el concepto dual).</span><span class="en">Knowing that <code>Sport</code> is dead is not enough: the engineer needs to know <em>which rules</em> kill it in order to decide which one to change. An <b>explanation</b> is a <em>minimal</em> subset of constraints that, together with the tree, already produces the defect. In logic it is called a <b>MUS</b> (minimal unsatisfiable subset) of <code>φ ∧ Sport</code>: remove any constraint from the subset and the defect disappears. A defect can have <em>several</em> explanations, and to repair it you must break all of them (that is a <i>diagnosis</i>, the dual concept).</span></p>
+<p><span class="es">El algoritmo más sencillo es el <b>de borrado</b> (<i>deletion-based</i>): parte de todas las restricciones e intenta quitarlas una a una; si sin ella el defecto persiste, la descartas para siempre; si desaparece, es imprescindible y se queda. Al terminar, lo que queda es una explicación mínima. Algoritmos como <b>QuickXplain</b> (Junker, 2004) y <b>FMDiag</b> (Felfernig et al.) hacen lo mismo con divide y vencerás, en muchas menos llamadas al solver.</span><span class="en">The simplest algorithm is <b>deletion-based</b>: start from all constraints and try removing them one by one; if the defect persists without it, discard it for good; if it disappears, it is essential and stays. At the end, what remains is a minimal explanation. Algorithms such as <b>QuickXplain</b> (Junker, 2004) and <b>FMDiag</b> (Felfernig et al.) do the same with divide and conquer, in far fewer solver calls.</span></p>
+<div class="wbox" id="explain"><h4><span class="es">Explicador interactivo</span><span class="en">Interactive explainer</span></h4>
+<div class="wrow"><span class="es">Feature a explicar:</span><span class="en">Feature to explain:</span> <select data-o="target"></select> <button class="btn primary" data-o="run"><span class="es">Explicar paso a paso</span><span class="en">Explain step by step</span></button></div>
+<div data-o="out"></div></div>
+<script>
+(function () {
+  const TREE = `features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Cruise
+            Sport
+`;
+  const CONS = ['TowBar => Petrol', 'Sport => TowBar', 'Sport => Electric', 'Electric => !TowBar', 'Sport => Cruise'];
+  const on = CONS.map(() => true);
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const an = (idx) => new UVL.Analyzer(UVL.load(TREE + (idx.length ? 'constraints\n' + idx.map((i) => '    ' + CONS[i]).join('\n') + '\n' : '')));
+  const enabled = () => CONS.map((_, i) => i).filter((i) => on[i]);
+  const isDead = (idx, f) => { const a = an(idx); return a.count() > 0n && a.count({ [f]: true }) === 0n; };
+  const R = document.getElementById('redun'), X = document.getElementById('explain');
+  function renderR() {
+    R.querySelector('[data-o=cons]').innerHTML = CONS.map((c, i) => `<label><input type="checkbox" data-i="${i}" ${on[i] ? 'checked' : ''}> <code>C${i + 1}: ${E(c)}</code></label>`).join('');
+    R.querySelectorAll('input').forEach((x) => (x.onchange = () => { on[+x.dataset.i] = x.checked; renderR(); renderX(); }));
+    const idx = enabled(); const a = an(idx); const tot = a.count(); const rep = a.report();
+    const rows = idx.map((i) => { const c = an(idx.filter((j) => j !== i)).count(); return `<tr><td><code>C${i + 1}: ${E(CONS[i])}</code></td><td>${c}</td><td>${c === tot ? `<span class="koc">${T('redundante', 'redundant')}</span>` : `<span class="okc">${T('necesaria', 'needed')}</span> (${T('elimina', 'removes')} ${c - tot})`}</td></tr>`; }).join('');
+    R.querySelector('[data-o=out]').innerHTML = `<p>${T('Configuraciones con las restricciones activas', 'Configurations with the active constraints')}: <b>${tot}</b> · ${T('muertas', 'dead')}: ${rep.dead.length ? rep.dead.map((d) => `<code>${E(d)}</code>`).join(' ') : '—'}</p>` +
+      (idx.length ? `<table><tr><th>${T('Restricción', 'Constraint')}</th><th>${T('Conteo sin ella', 'Count without it')}</th><th>${T('Veredicto', 'Verdict')}</th></tr>${rows}</table>` : '');
+  }
+  function renderX(steps) {
+    const idx = enabled(); const a = an(idx); const dead = a.report().dead;
+    const sel = X.querySelector('[data-o=target]'); const cur = sel.value;
+    sel.innerHTML = dead.length ? dead.map((d) => `<option ${d === cur ? 'selected' : ''}>${E(d)}</option>`).join('') : `<option value="">${T('(no hay features muertas)', '(no dead features)')}</option>`;
+    const f = sel.value; const out = X.querySelector('[data-o=out]');
+    if (!f) { out.innerHTML = `<p>${T('Activa las restricciones C1–C4 arriba para que Sport muera.', 'Switch constraints C1–C4 on above so that Sport dies.')}</p>`; return; }
+    // all minimal explanations by brute force (few constraints)
+    const mus = [];
+    const subsets = []; for (let m = 1; m < 1 << idx.length; m++) subsets.push(idx.filter((_, k) => m & (1 << k)));
+    subsets.sort((p, q) => p.length - q.length);
+    for (const S of subsets) { if (mus.some((M) => M.every((i) => S.includes(i)))) continue; if (isDead(S, f) || (S.length === 0)) mus.push(S); }
+    let html = `<p>${T('Explicaciones mínimas de por qué', 'Minimal explanations of why')} <code>${E(f)}</code> ${T('está muerta', 'is dead')}:</p><ul>${mus.map((M) => `<li>${M.map((i) => `<code>C${i + 1}: ${E(CONS[i])}</code>`).join(' + ')}</li>`).join('')}</ul>`;
+    if (mus.length > 1) html += `<p class="mono" style="font-family:var(--sans)">${T('Hay varias explicaciones: para que', 'There are several explanations: for')} <code>${E(f)}</code> ${T('reviva hay que romper todas (quitar al menos una restricción de cada una).', 'to come back to life you must break all of them (remove at least one constraint from each).')}</p>`;
+    if (steps) {
+      let keep = idx.slice(); const log = [];
+      for (const i of idx) {
+        const without = keep.filter((j) => j !== i);
+        if (isDead(without, f)) { keep = without; log.push(`− C${i + 1} ${T('quitada: sigue muerta → no hace falta', 'removed: still dead → not needed')}`); }
+        else log.push(`✓ C${i + 1} ${T('quitada: revive → imprescindible, se queda', 'removed: alive again → essential, it stays')}`);
+      }
+      log.push(T('Resultado: ', 'Result: ') + keep.map((i) => 'C' + (i + 1)).join(' + '));
+      html += `<div class="steplog">${log.map(E).join('<br>')}</div>`;
+    }
+    out.innerHTML = html;
+  }
+  X.querySelector('[data-o=target]').onchange = () => renderX(false);
+  X.querySelector('[data-o=run]').onclick = () => renderX(true);
+  document.addEventListener('langchange', () => { renderR(); renderX(false); });
+  renderR(); renderX(false);
+})();
+</script>
+<p><span class="es">Observa los resultados: <b>C1</b> y <b>C4</b> son cada una redundante dada la otra (con un motor alternativo obligatorio, “TowBar exige Petrol” y “Electric excluye TowBar” dicen lo mismo). Desactiva C4: C1 pasa a ser necesaria. <b>Sport</b> tiene dos explicaciones mínimas, {C1, C2, C3} y {C2, C3, C4}, y C5 no aparece en ninguna: no tiene nada que ver con el defecto. El algoritmo de borrado devuelve <em>una</em> de ellas (depende del orden); la enumeración devuelve todas.</span><span class="en">Look at the results: <b>C1</b> and <b>C4</b> are each redundant given the other (with a mandatory alternative engine, “TowBar requires Petrol” and “Electric excludes TowBar” say the same thing). Switch C4 off: C1 becomes necessary. <b>Sport</b> has two minimal explanations, {C1, C2, C3} and {C2, C3, C4}, and C5 appears in neither: it has nothing to do with the defect. The deletion algorithm returns <em>one</em> of them (depending on the order); enumeration returns all.</span></p>
+<div class="pro"><p><span class="es">Lo mismo sirve para un modelo vacío: una explicación es un subconjunto mínimo de restricciones que, con el árbol, ya es insatisfacible. Y para una configuración rechazada por el configurador: ¿qué decisiones mínimas del usuario entran en conflicto? Los configuradores industriales (por ejemplo, los de automoción) muestran exactamente eso: “no puedes elegir X porque elegiste Y y Z”.</span><span class="en">The same works for a void model: an explanation is a minimal subset of constraints that, together with the tree, is already unsatisfiable. And for a configuration rejected by the configurator: which minimal user decisions conflict? Industrial configurators (for example, automotive ones) show exactly that: “you cannot choose X because you chose Y and Z”.</span></p></div>
+
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Una restricción es redundante si…</span><span class="en">A constraint is redundant if…</span></p>
+<ol><li><span class="es">quitarla no cambia el número de configuraciones válidas.</span><span class="en">removing it does not change the number of valid configurations.</span></li><li><span class="es">menciona features que ya están en otra restricción.</span><span class="en">it mentions features already used in another constraint.</span></li><li><span class="es">hace que alguna feature esté muerta.</span><span class="en">it makes some feature dead.</span></li><li><span class="es">usa el operador <code>&lt;=&gt;</code>.</span><span class="en">it uses the <code>&lt;=&gt;</code> operator.</span></li></ol>
+<p class="why"><span class="es">Quitar una restricción solo puede añadir configuraciones; si el número no cambia, el conjunto es idéntico y la restricción no aportaba nada.</span><span class="en">Removing a constraint can only add configurations; if the number does not change, the set is identical and the constraint contributed nothing.</span></p>
+</div>
+
+<h2 id="propagation"><span class="es">Propagación de decisiones en un configurador</span><span class="en">Decision propagation in a configurator</span></h2>
+<p><span class="es">Cuando un usuario configura un producto, el configurador debe garantizar dos cosas: que nunca llegue a un callejón sin salida y que vea en todo momento qué queda forzado o prohibido. Eso es <b>propagación</b>: tras cada decisión, recalcular core y muertas <em>bajo los supuestos</em> de lo elegido. Una feature indecisa <i>f</i> pasa a estar forzada si <code>φ ∧ choices ∧ ¬f</code> es insatisfacible, y prohibida si <code>φ ∧ choices ∧ f</code> lo es. Un configurador con propagación completa (<i>backtrack-free</i>) nunca deja al usuario en un estado sin salida.</span><span class="en">When a user configures a product, the configurator must guarantee two things: that they never reach a dead end, and that they can see at every moment what is forced or forbidden. That is <b>propagation</b>: after each decision, recompute core and dead features <em>under the assumptions</em> of what has been chosen. An undecided feature <i>f</i> becomes forced if <code>φ ∧ choices ∧ ¬f</code> is unsatisfiable, and forbidden if <code>φ ∧ choices ∧ f</code> is. A configurator with complete propagation (<i>backtrack-free</i>) never leaves the user in a dead end.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-pct data-title-es="Configura: tras cada clic se propagan las consecuencias" data-title-en="Configure: after each click the consequences are propagated">
+features
+    Laptop
+        mandatory
+            CPU
+                alternative
+                    Intel
+                    AMD
+                    ARM
+            OS
+                alternative
+                    Windows
+                    Linux
+                    macOS
+        optional
+            Touchscreen
+            Battery
+            GPU
+
+constraints
+    macOS <=> ARM
+    Touchscreen => Battery
+    Windows => Touchscreen
+    Linux => Battery
+    macOS => Battery
+    GPU => Windows
+    Windows => Intel
+    GPU => AMD
+</script>
+<p><span class="es">Haz clic en <b>Windows</b>: Intel, Touchscreen y Battery se marcan como forzadas; AMD, ARM, Linux y macOS como imposibles. Luego descarta <b>Touchscreen</b>: Windows debería volverse imposible… pero ya la elegiste, así que el contador baja a 0. Un configurador real impediría ese clic (Touchscreen ya estaba forzada) o explicaría el conflicto. Pulsa <b>Analysis</b> con decisiones activas: core y muertas se calculan bajo tus decisiones.</span><span class="en">Click <b>Windows</b>: Intel, Touchscreen and Battery are marked as forced; AMD, ARM, Linux and macOS as impossible. Then deselect <b>Touchscreen</b>: Windows should become impossible… but you already chose it, so the counter drops to 0. A real configurator would prevent that click (Touchscreen was already forced) or explain the conflict. Open <b>Analysis</b> with active choices: core and dead features are computed under your choices.</span></p>
+<div class="note"><p><span class="es">La propagación “completa” necesita hasta 2 llamadas SAT por feature indecisa tras cada clic. Muchos configuradores usan propagación unitaria (barata pero incompleta) y la completan con SAT en segundo plano; otros compilan el modelo a d-DNNF una vez y responden cada clic en tiempo lineal.</span><span class="en">“Complete” propagation needs up to 2 SAT calls per undecided feature after each click. Many configurators use unit propagation (cheap but incomplete) and complete it with SAT in the background; others compile the model into d-DNNF once and answer every click in linear time.</span></p></div>
+
+<h2 id="sampling"><span class="es">Muestreo uniforme y por qué el ingenuo está sesgado</span><span class="en">Uniform sampling and why naive sampling is biased</span></h2>
+<p><span class="es">No puedes probar 10<sup>40</sup> productos, pero sí 50. ¿Cuáles? Si eliges “a ojo”, sesgas las pruebas hacia lo que ya conoces. Si quieres estimar propiedades de la línea completa (qué fracción de productos compila, consumo medio de memoria…), necesitas una muestra <b>uniforme</b>: cada configuración válida con la misma probabilidad 1/<i>N</i>. Hay tres estrategias típicas:</span><span class="en">You cannot test 10<sup>40</sup> products, but you can test 50. Which ones? If you pick “by eye”, you bias testing towards what you already know. If you want to estimate properties of the whole line (what fraction of products compiles, average memory use…), you need a <b>uniform</b> sample: every valid configuration with the same probability 1/<i>N</i>. There are three typical strategies:</span></p>
+<ol>
+<li><span class="es"><b>Moneda por feature y rechazo</b>: lanza una moneda por cada feature y descarta el resultado si es inválido. ¡Sorpresa: es uniforme! (Todas las 2<sup>n</sup> combinaciones son equiprobables; filtrar las válidas las deja equiprobables entre sí.) Pero la tasa de aceptación es exactamente el factor de variabilidad, y en un modelo real es 10<sup>−100</sup>: nunca obtendrás ni una muestra.</span><span class="en"><b>Coin per feature and reject</b>: flip a coin for each feature and discard the result if it is invalid. Surprise: it is uniform! (All 2<sup>n</sup> combinations are equally likely; filtering the valid ones keeps them equally likely among themselves.) But the acceptance rate is exactly the variability factor, and in a real model it is 10<sup>−100</sup>: you will never get a single sample.</span></li>
+<li><span class="es"><b>Paseo aleatorio por el árbol</b>: baja desde la raíz y en cada grupo elige al azar (una moneda por opcional, un hijo al azar en un <code>alternative</code>…), y rechaza si se viola alguna restricción cross-tree. Es rápido y casi siempre acepta, pero está <b>sesgado</b>: un hijo con un subárbol enorme recibe la misma probabilidad que una hoja, así que las configuraciones de los subárboles pequeños salen muchísimo más.</span><span class="en"><b>Random walk down the tree</b>: go down from the root and choose at random in each group (a coin per optional, a random child in an <code>alternative</code>…), rejecting if a cross-tree constraint is violated. It is fast and usually accepts, but it is <b>biased</b>: a child with a huge subtree gets the same probability as a leaf, so configurations from small subtrees come out far more often.</span></li>
+<li><span class="es"><b>Muestreo por conteo</b>: recorre las features y decide cada una con probabilidad <code>#SAT(φ ∧ choices ∧ f) / #SAT(φ ∧ choices)</code>. Es exactamente uniforme y nunca rechaza. Es lo que hace el botón 🎲 de los laboratorios, y lo que hacen herramientas basadas en d-DNNF (por ejemplo, countless) o KUS, Smarch y UniGen (casi uniforme).</span><span class="en"><b>Counting-based sampling</b>: go through the features and decide each one with probability <code>#SAT(φ ∧ choices ∧ f) / #SAT(φ ∧ choices)</code>. It is exactly uniform and never rejects. It is what the 🎲 button in the labs does, and what tools based on d-DNNF (for example, countless) or KUS, Smarch and UniGen (near-uniform) do.</span></li>
+</ol>
+<script type="text/uvl" data-lab data-tabs="analysis,all,diagram" data-title-es="El modelo del experimento: 15 configuraciones, pero una rama mucho más rica" data-title-en="The experiment's model: 15 configurations, but one branch much richer">
+features
+    App
+        alternative
+            Lite
+            Pro
+                or
+                    Sync
+                    Export
+                    Themes
+        optional
+            Analytics
+constraints
+    Analytics => Pro
+</script>
+<div class="wbox" id="smp">
+  <h4><span class="es">Histograma de tres muestreadores</span><span class="en">Histogram of three samplers</span></h4>
+  <div class="wrow"><span class="es">Muestras por método:</span><span class="en">Samples per method:</span> <select data-o="n"><option>300</option><option selected>1500</option><option>5000</option></select> <button class="btn primary" data-o="go">▶ <span class="es">Muestrear</span><span class="en">Sample</span></button></div>
+  <div data-o="stats"></div>
+  <div data-o="hist" class="hist"></div>
+</div>
+<script>
+(function () {
+  const SRC = `features
+    App
+        alternative
+            Lite
+            Pro
+                or
+                    Sync
+                    Export
+                    Themes
+        optional
+            Analytics
+constraints
+    Analytics => Pro`;
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const m = UVL.load(SRC), an = new UVL.Analyzer(m);
+  const all = an.all(); const key = (c) => c.filter((x) => x !== 'App').join('+') || '(App)';
+  const box = document.getElementById('smp');
+  let res = null;
+  function coin() { let tries = 0; for (;;) { tries++; const s = an.names.filter(() => Math.random() < 0.5); if (an.check(s).ok) return [s, tries]; } }
+  function walk() {
+    let tries = 0;
+    for (;;) {
+      tries++; const sel = [];
+      const go = (f) => {
+        sel.push(f.name);
+        for (const g of f.groups) {
+          const k = g.children.length; let pick = [];
+          if (g.kind === 'mandatory') pick = g.children;
+          else if (g.kind === 'optional') pick = g.children.filter(() => Math.random() < 0.5);
+          else if (g.kind === 'alternative') pick = [g.children[Math.floor(Math.random() * k)]];
+          else if (g.kind === 'or') { do { pick = g.children.filter(() => Math.random() < 0.5); } while (!pick.length); }
+          else { const lo = g.card.lo, hi = Math.min(g.card.hi, k); const want = lo + Math.floor(Math.random() * (hi - lo + 1)); pick = g.children.slice().sort(() => Math.random() - 0.5).slice(0, want); }
+          pick.forEach(go);
+        }
+      };
+      go(m.root);
+      if (an.check(sel).ok) return [sel, tries];
+    }
+  }
+  function run() {
+    const N = +box.querySelector('[data-o=n]').value;
+    const h = [{}, {}, {}]; let t0 = 0, t1 = 0;
+    for (let i = 0; i < N; i++) { const [a, ta] = coin(); t0 += ta; h[0][key(a)] = (h[0][key(a)] || 0) + 1; const [b, tb] = walk(); t1 += tb; h[1][key(b)] = (h[1][key(b)] || 0) + 1; }
+    for (const c of an.sample(N)) h[2][key(c)] = (h[2][key(c)] || 0) + 1;
+    res = { N, h, acc0: N / t0, acc1: N / t1 };
+    render();
+  }
+  function render() {
+    if (!res) return;
+    const { N, h } = res; const max = Math.max(...h.flatMap((x) => Object.values(x))) / N; const ideal = 1 / all.length;
+    const lite = (i) => ((h[i]['Lite'] || 0) + (h[i]['Lite+Analytics'] || 0)) / N;
+    box.querySelector('[data-o=stats]').innerHTML = `<table><tr><th></th><th>${T('Moneda + rechazo', 'Coin + reject')}</th><th>${T('Paseo por el árbol', 'Tree walk')}</th><th>${T('Por conteo (uniforme)', 'Counting-based (uniform)')}</th></tr>
+      <tr><td>${T('Tasa de aceptación', 'Acceptance rate')}</td><td>${(res.acc0 * 100).toFixed(1)} % <small>(VF = 15/128 = 11.7 %)</small></td><td>${(res.acc1 * 100).toFixed(1)} %</td><td>100 %</td></tr>
+      <tr><td>${T('Frecuencia de {Lite}', 'Frequency of {Lite}')} <small>(${T('ideal', 'ideal')} ${(ideal * 100).toFixed(1)} %)</small></td><td>${(lite(0) * 100).toFixed(1)} %</td><td><b class="koc">${(lite(1) * 100).toFixed(1)} %</b></td><td>${(lite(2) * 100).toFixed(1)} %</td></tr></table>
+      <p style="font-size:.85rem;color:var(--mute)">${T('La línea dorada marca la frecuencia ideal 1/15 ≈ 6.7 %.', 'The golden line marks the ideal frequency 1/15 ≈ 6.7 %.')}</p>`;
+    const bar = (v, cls) => `<span class="hb ${cls}"><i style="width:${(v / max) * 100}%"></i><b style="left:${(ideal / max) * 100}%"></b></span>`;
+    box.querySelector('[data-o=hist]').innerHTML = `<span class="hh">${T('Configuración', 'Configuration')}</span><span class="hh">${T('Moneda+rechazo', 'Coin+reject')}</span><span class="hh">${T('Paseo', 'Tree walk')}</span><span class="hh">${T('Uniforme', 'Uniform')}</span>` +
+      all.map((c) => { const k = key(c); return `<span class="mono">${E(k)}</span>${[0, 1, 2].map((i) => bar((h[i][k] || 0) / N, 'c' + i)).join('')}`; }).join('');
+  }
+  box.querySelector('[data-o=go]').onclick = run;
+  document.addEventListener('langchange', render);
+  run();
+})();
+</script>
+<p><span class="es">El paseo por el árbol elige <code>Lite</code> la mitad de las veces (y luego rechaza Lite+Analytics), así que la configuración {Lite} sale en torno al 33 %, cinco veces más de lo que le corresponde. Las 14 configuraciones de la rama <code>Pro</code> se reparten el resto. Si usaras esas muestras para estimar “qué fracción de productos tiene Sync”, te equivocarías por mucho.</span><span class="en">The tree walk picks <code>Lite</code> half of the time (and then rejects Lite+Analytics), so the configuration {Lite} comes out around 33 %, five times more than it should. The 14 configurations of the <code>Pro</code> branch share the rest. If you used these samples to estimate “what fraction of products has Sync”, you would be badly off.</span></p>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">“Lanzar una moneda por feature y rechazar las configuraciones inválidas” produce una muestra…</span><span class="en">“Flip a coin per feature and reject invalid configurations” produces a sample that is…</span></p>
+<ol><li><span class="es">sesgada hacia configuraciones con pocas features.</span><span class="en">biased towards configurations with few features.</span></li><li><span class="es">sesgada hacia los subárboles pequeños.</span><span class="en">biased towards small subtrees.</span></li><li><span class="es">uniforme, pero inviable en modelos reales porque casi todo se rechaza.</span><span class="en">uniform, but infeasible on real models because almost everything is rejected.</span></li><li><span class="es">uniforme y eficiente: es el método estándar.</span><span class="en">uniform and efficient: it is the standard method.</span></li></ol>
+<p class="why"><span class="es">El muestreo por rechazo desde la distribución uniforme sobre 2<sup>n</sup> es uniforme sobre las válidas, pero la tasa de aceptación es el factor de variabilidad (minúsculo en la práctica). El sesgo de subárbol es propio del paseo aleatorio.</span><span class="en">Rejection sampling from the uniform distribution over 2<sup>n</sup> is uniform over the valid ones, but the acceptance rate is the variability factor (tiny in practice). Subtree bias is a property of the random walk.</span></p>
+</div>
+
+<h2 id="twise"><span class="es">Cobertura t-wise y pruebas combinatorias</span><span class="en">T-wise coverage and combinatorial interaction testing</span></h2>
+<p><span class="es">Los estudios empíricos sobre fallos de variabilidad (Linux, Apache, Busybox…) muestran que la mayoría de los fallos se disparan con la interacción de <em>pocas</em> features: una o dos, raramente más de tres. Esa es la idea de las <b>pruebas combinatorias de interacción</b>: en lugar de todas las configuraciones, elige un conjunto pequeño que <b>cubra todas las interacciones de t features</b>.</span><span class="en">Empirical studies of variability bugs (Linux, Apache, Busybox…) show that most failures are triggered by the interaction of <em>few</em> features: one or two, rarely more than three. That is the idea behind <b>combinatorial interaction testing</b>: instead of all configurations, pick a small set that <b>covers every interaction of t features</b>.</span></p>
+<p><span class="es">Para <b>t = 2</b> (<i>pairwise</i>), una interacción es un par de features con un valor para cada una: <i>(A, B)</i>, <i>(A, ¬B)</i>, <i>(¬A, B)</i> y <i>(¬A, ¬B)</i>. No todas son posibles: si <code>Mobile =&gt; Card</code>, la combinación <i>(Mobile, ¬Card)</i> es inválida y no hay que cubrirla. Una muestra tiene <b>cobertura pairwise completa</b> si cada interacción válida aparece en al menos una configuración. Algoritmos como Chvátal, ICPL, IncLing o YASA (en FeatureIDE) lo consiguen con muy pocas configuraciones, muchas veces del orden de decenas incluso para miles de features.</span><span class="en">For <b>t = 2</b> (<i>pairwise</i>), an interaction is a pair of features with a value for each: <i>(A, B)</i>, <i>(A, ¬B)</i>, <i>(¬A, B)</i> and <i>(¬A, ¬B)</i>. Not all of them are possible: if <code>Mobile =&gt; Card</code>, the combination <i>(Mobile, ¬Card)</i> is invalid and need not be covered. A sample has <b>full pairwise coverage</b> if every valid interaction appears in at least one configuration. Algorithms such as Chvátal, ICPL, IncLing or YASA (in FeatureIDE) achieve it with very few configurations, often in the order of tens even for thousands of features.</span></p>
+<div class="wbox" id="pw">
+  <h4><span class="es">Construye una muestra y mide su cobertura (modelo de la tienda, 27 configuraciones)</span><span class="en">Build a sample and measure its coverage (shop model, 27 configurations)</span></h4>
+  <div class="wrow">
+    <button class="btn" data-a="rand">🎲 <span class="es">+1 aleatoria uniforme</span><span class="en">+1 uniform random</span></button>
+    <button class="btn" data-a="greedy">🧠 <span class="es">+1 voraz</span><span class="en">+1 greedy</span></button>
+    <button class="btn primary" data-a="full"><span class="es">Voraz hasta 100 %</span><span class="en">Greedy to 100 %</span></button>
+    <button class="btn" data-a="reset">↺</button>
+  </div>
+  <div data-o="cov"></div>
+  <div data-o="tab"></div>
+</div>
+<script>
+(function () {
+  const SRC = `features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+                    Transfer
+        optional
+            Search
+            Recommendations
+            Mobile
+constraints
+    Recommendations => Search
+    Mobile => Card
+    Transfer => !Mobile`;
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const an = new UVL.Analyzer(UVL.load(SRC)); const N = an.names; const all = an.all();
+  const box = document.getElementById('pw');
+  // valid 1-wise and 2-wise tuples
+  const t1 = [], t2 = [];
+  for (const a of N) for (const va of [true, false]) if (an.count({ [a]: va }) > 0n) t1.push([[a, va]]);
+  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) for (const va of [true, false]) for (const vb of [true, false])
+    if (an.count({ [N[i]]: va, [N[j]]: vb }) > 0n) t2.push([[N[i], va], [N[j], vb]]);
+  const covers = (cfg, tup) => tup.every(([n, v]) => cfg.includes(n) === v);
+  let sample = [];
+  const covered = (T) => T.filter((tp) => sample.some((c) => covers(c, tp))).length;
+  const gain = (c) => t2.filter((tp) => !sample.some((s) => covers(s, tp)) && covers(c, tp)).length;
+  function greedy() { let best = null, bg = -1; for (const c of all) { const g = gain(c); if (g > bg) { bg = g; best = c; } } if (bg > 0) sample.push(best); return bg > 0; }
+  function render() {
+    const c1 = covered(t1), c2 = covered(t2);
+    const pct = (a, b) => ((a / b) * 100).toFixed(1);
+    box.querySelector('[data-o=cov]').innerHTML =
+      `<p>${T('Configuraciones en la muestra', 'Configurations in the sample')}: <b>${sample.length}</b> / ${all.length}</p>
+       <div>1-wise: <b>${c1}/${t1.length}</b> (${pct(c1, t1.length)} %)</div><div class="cov"><i style="width:${pct(c1, t1.length)}%"></i></div>
+       <div>2-wise (pairwise): <b>${c2}/${t2.length}</b> (${pct(c2, t2.length)} %) <small style="color:var(--mute)">· ${T('pares válidos de', 'valid pairs out of')} ${(N.length * (N.length - 1) / 2) * 4} ${T('posibles', 'possible')}</small></div><div class="cov"><i style="width:${pct(c2, t2.length)}%"></i></div>`;
+    box.querySelector('[data-o=tab]').innerHTML = sample.length ? `<div style="overflow:auto"><table class="cfgs"><tr><th>#</th>${N.map((n) => `<th>${E(n)}</th>`).join('')}</tr>${sample.map((c, i) => `<tr><td>${i + 1}</td>${N.map((n) => (c.includes(n) ? '<td class="y">●</td>' : '<td class="n">·</td>')).join('')}</tr>`).join('')}</table></div>` : '';
+  }
+  box.querySelector('[data-a=rand]').onclick = () => { sample.push(an.sample(1)[0]); render(); };
+  box.querySelector('[data-a=greedy]').onclick = () => { greedy(); render(); };
+  box.querySelector('[data-a=full]').onclick = () => { while (greedy()); render(); };
+  box.querySelector('[data-a=reset]').onclick = () => { sample = []; render(); };
+  document.addEventListener('langchange', render); render();
+})();
+</script>
+<p><span class="es">Compara: añade configuraciones aleatorias una a una y cuenta cuántas necesitas para llegar al 100 % pairwise; luego reinicia y pulsa “Voraz hasta 100 %”. El algoritmo voraz (elige en cada paso la configuración que cubre más pares nuevos, la idea de Chvátal/ICPL) suele necesitar en torno a 6–8 de las 27. En modelos grandes la diferencia es abismal: miles de millones de productos y una muestra pairwise de unas decenas.</span><span class="en">Compare: add random configurations one by one and count how many you need to reach 100 % pairwise; then reset and press “Greedy to 100 %”. The greedy algorithm (at each step pick the configuration covering the most new pairs, the Chvátal/ICPL idea) usually needs around 6–8 of the 27. On big models the difference is huge: billions of products and a pairwise sample of a few dozen.</span></p>
+<div class="warn"><p><span class="es">El algoritmo voraz de este widget recorre <em>todas</em> las configuraciones para elegir la mejor, cosa imposible en modelos reales. Las herramientas de verdad generan candidatas con un solver SAT o construyen las configuraciones incrementalmente, interacción a interacción. Recuerda también que cobertura t-wise y uniformidad son objetivos distintos: una muestra pairwise mínima no es representativa estadísticamente, y una uniforme pequeña no garantiza cobertura.</span><span class="en">This widget's greedy algorithm scans <em>all</em> configurations to pick the best one, which is impossible on real models. Real tools generate candidates with a SAT solver or build configurations incrementally, interaction by interaction. Also remember that t-wise coverage and uniformity are different goals: a minimal pairwise sample is not statistically representative, and a small uniform one does not guarantee coverage.</span></p></div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">En el modelo de la tienda, ¿por qué la interacción <i>(Mobile, Transfer)</i> no cuenta para la cobertura pairwise?</span><span class="en">In the shop model, why does the interaction <i>(Mobile, Transfer)</i> not count towards pairwise coverage?</span></p>
+<ol><li><span class="es">Porque Mobile es opcional.</span><span class="en">Because Mobile is optional.</span></li><li><span class="es">Porque ninguna configuración válida la contiene (<code>Transfer =&gt; !Mobile</code>).</span><span class="en">Because no valid configuration contains it (<code>Transfer =&gt; !Mobile</code>).</span></li><li><span class="es">Porque solo se cuentan pares de features hermanas.</span><span class="en">Because only pairs of sibling features count.</span></li></ol>
+<p class="why"><span class="es">Solo se cubren interacciones válidas: comprobar cuáles lo son es, de nuevo, una pregunta SAT con dos supuestos.</span><span class="en">Only valid interactions are covered: checking which ones are valid is, again, a SAT question with two assumptions.</span></p>
+</div>
+
+<h2 id="practice"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+
+<div class="exercise" data-check='{"features":["Car","Engine","Petrol","Electric","TowBar","Sport"],"dead":["Sport"],"notVoid":true,"minConstraints":1}'>
+<h4><span class="es">Mata una feature (a propósito)</span><span class="en">Kill a feature (on purpose)</span></h4>
+<p><span class="es">Añade restricciones para que <code>Sport</code> quede <b>muerta</b> sin que el modelo se vuelva vacío. Intenta que cada regla, por separado, parezca razonable (como en el portátil).</span><span class="en">Add constraints so that <code>Sport</code> becomes <b>dead</b> without making the model void. Try to make each rule look reasonable on its own (like in the laptop).</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Sport
+</script>
+<p class="hint"><span class="es">Haz que Sport exija dos hermanas de un grupo alternativo, directa o indirectamente: por ejemplo, Sport exige TowBar, TowBar exige Petrol y Sport exige Electric.</span><span class="en">Make Sport require two siblings of an alternative group, directly or indirectly: for example, Sport requires TowBar, TowBar requires Petrol and Sport requires Electric.</span></p>
+<script type="text/plain" class="solution">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Sport
+constraints
+    TowBar => Petrol
+    Sport => TowBar
+    Sport => Electric
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Car","Engine","Petrol","Electric","TowBar","Sport"],"core":["TowBar"],"groups":{"Car":"optional"},"notVoid":true,"noDead":true}'>
+<h4><span class="es">Fabrica una falsa opcional</span><span class="en">Manufacture a false-optional feature</span></h4>
+<p><span class="es">Sin mover <code>TowBar</code> del grupo <code>optional</code>, añade restricciones que la conviertan en <b>falsa opcional</b> (presente en todas las configuraciones). No puede quedar ninguna feature muerta.</span><span class="en">Without moving <code>TowBar</code> out of the <code>optional</code> group, add constraints that turn it into a <b>false-optional</b> feature (present in every configuration). No feature may end up dead.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Sport
+</script>
+<p class="hint"><span class="es">Si cada alternativa del motor exige TowBar, TowBar está siempre. También vale una regla sobre una feature obligatoria: <code>Engine =&gt; TowBar</code>.</span><span class="en">If every engine alternative requires TowBar, TowBar is always there. A rule on a mandatory feature also works: <code>Engine =&gt; TowBar</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Electric
+        optional
+            TowBar
+            Sport
+constraints
+    Petrol => TowBar
+    Electric => TowBar
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Router","Firmware","Stable","Beta","Wifi6"],"count":0,"maxConstraints":2}'>
+<h4><span class="es">Un modelo vacío con dos reglas</span><span class="en">A void model with two rules</span></h4>
+<p><span class="es">Haz que este modelo sea <b>vacío</b> usando como mucho <b>dos</b> restricciones y sin tocar el árbol. Después, mira en <i>Analysis</i> cómo cambia todo.</span><span class="en">Make this model <b>void</b> using at most <b>two</b> constraints and without touching the tree. Then look at how everything changes in <i>Analysis</i>.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis">
+features
+    Router
+        mandatory
+            Firmware
+                alternative
+                    Stable
+                    Beta
+        optional
+            Wifi6
+</script>
+<p class="hint"><span class="es">Fuerza las dos alternativas a la vez, o fuerza una feature y su negación. Recuerda que la raíz está siempre: <code>Router =&gt; X</code> fuerza X.</span><span class="en">Force both alternatives at once, or force a feature and its negation. Remember the root is always present: <code>Router =&gt; X</code> forces X.</span></p>
+<script type="text/plain" class="solution">
+features
+    Router
+        mandatory
+            Firmware
+                alternative
+                    Stable
+                    Beta
+        optional
+            Wifi6
+constraints
+    Wifi6 & Stable
+    Wifi6 => Beta
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["App","Lite","Pro","Sync","Export","Themes","Analytics"],"implies":[["Sync","Export"],["Export","Sync"]],"count":7,"groups":{"Pro":"or"}}'>
+<h4><span class="es">Crea un conjunto atómico</span><span class="en">Create an atomic set</span></h4>
+<p><span class="es">Haz que <code>Sync</code> y <code>Export</code> formen un conjunto atómico (siempre juntas o ninguna). El modelo resultante debe tener exactamente <b>7</b> configuraciones. ¿Por qué 7? Calcúlalo a mano antes de comprobarlo.</span><span class="en">Make <code>Sync</code> and <code>Export</code> form an atomic set (always together or neither). The resulting model must have exactly <b>7</b> configurations. Why 7? Work it out by hand before checking.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all">
+features
+    App
+        alternative
+            Lite
+            Pro
+                or
+                    Sync
+                    Export
+                    Themes
+        optional
+            Analytics
+constraints
+    Analytics => Pro
+</script>
+<p class="hint"><span class="es">Una sola restricción con <code>&lt;=&gt;</code>. Con ella, los subconjuntos no vacíos válidos del grupo or son {Sync, Export}, {Themes} y {Sync, Export, Themes}: 3, por 2 (Analytics sí/no) = 6, más Lite = 7.</span><span class="en">A single constraint with <code>&lt;=&gt;</code>. With it, the valid non-empty subsets of the or group are {Sync, Export}, {Themes} and {Sync, Export, Themes}: 3, times 2 (Analytics yes/no) = 6, plus Lite = 7.</span></p>
+<script type="text/plain" class="solution">
+features
+    App
+        alternative
+            Lite
+            Pro
+                or
+                    Sync
+                    Export
+                    Themes
+        optional
+            Analytics
+constraints
+    Analytics => Pro
+    Sync <=> Export
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">En un modelo vacío, ¿qué features son muertas?</span><span class="en">In a void model, which features are dead?</span></p>
+<ol><li><span class="es">Ninguna.</span><span class="en">None.</span></li><li><span class="es">Solo las hojas.</span><span class="en">Only the leaves.</span></li><li><span class="es">Solo las que aparecen en restricciones.</span><span class="en">Only those appearing in constraints.</span></li><li><span class="es">Todas, de forma vacua; por eso hay que comprobar primero si el modelo es vacío y no seguir analizando.</span><span class="en">All of them, vacuously; that is why you check for voidness first and stop analysing.</span></li></ol>
+<p class="why"><span class="es">Si no hay configuraciones, “f no aparece en ninguna” es cierto para toda f (y “f aparece en todas” también). Las herramientas, y el panel Analysis de este curso, informan de “modelo vacío” en lugar de listas sin sentido.</span><span class="en">If there are no configurations, “f appears in none” is true for every f (and so is “f appears in all”). Tools, and this course's Analysis panel, report “void model” instead of meaningless lists.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Una feature con commonality del 100 % que en el árbol cuelga de un grupo <code>optional</code> es…</span><span class="en">A feature with 100 % commonality that hangs from an <code>optional</code> group in the tree is…</span></p>
+<ol><li><span class="es">una feature muerta.</span><span class="en">a dead feature.</span></li><li><span class="es">una falsa opcional.</span><span class="en">a false-optional feature.</span></li><li><span class="es">una feature variante.</span><span class="en">a variant feature.</span></li><li><span class="es">una restricción redundante.</span><span class="en">a redundant constraint.</span></li></ol>
+<p class="why"><span class="es">Core por las restricciones, opcional en el árbol: el diagrama promete una elección que no existe.</span><span class="en">Core because of the constraints, optional in the tree: the diagram promises a choice that does not exist.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿Qué es una explicación mínima de una feature muerta?</span><span class="en">What is a minimal explanation of a dead feature?</span></p>
+<ol><li><span class="es">Un subconjunto de restricciones que basta para matarla y del que no se puede quitar ninguna sin que reviva.</span><span class="en">A subset of constraints that suffices to kill it and from which none can be removed without it coming back.</span></li><li><span class="es">La restricción más larga del modelo.</span><span class="en">The longest constraint in the model.</span></li><li><span class="es">El conjunto de todas las restricciones que mencionan la feature.</span><span class="en">The set of all constraints mentioning the feature.</span></li></ol>
+<p class="why"><span class="es">Es un MUS de <code>φ ∧ f</code> restringido a las restricciones. Puede haber varios, y pueden incluir reglas que no mencionan la feature (como TowBar =&gt; Petrol en el ejemplo del coche).</span><span class="en">It is a MUS of <code>φ ∧ f</code> restricted to the constraints. There can be several, and they can include rules that do not mention the feature (like TowBar =&gt; Petrol in the car example).</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">El factor de variabilidad de un modelo con 100 features y 10<sup>6</sup> configuraciones es aproximadamente…</span><span class="en">The variability factor of a model with 100 features and 10<sup>6</sup> configurations is roughly…</span></p>
+<ol><li>10<sup>6</sup> / 100</li><li>0.5</li><li>10<sup>6</sup> / 2<sup>100</sup> ≈ 7.9 × 10<sup>−25</sup></li><li>1</li></ol>
+<p class="why"><span class="es">VF = #SAT / 2<sup>n</sup>. Con ese factor, muestrear con monedas y rechazo exigiría del orden de 10<sup>24</sup> intentos por muestra.</span><span class="en">VF = #SAT / 2<sup>n</sup>. With that factor, sampling with coins and rejection would need on the order of 10<sup>24</sup> attempts per sample.</span></p>
+</div>
+<div class="tip"><p><span class="es">En la lección siguiente verás cómo hacer todos estos análisis con herramientas reales (flamapy, FeatureIDE…) e integrarlos en un pipeline de CI. En la <a href="10-modeling.html">10</a> usarás estos análisis como detectores de <em>smells</em>.</span><span class="en">In the next lesson you will see how to run all these analyses with real tools (flamapy, FeatureIDE…) and integrate them into a CI pipeline. In lesson <a href="10-modeling.html">10</a> you will use these analyses as <em>smell</em> detectors.</span></p></div>
+</main>
+</body>
+</html>

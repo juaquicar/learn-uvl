@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07 · Semantics: from UVL to logic — learnUVL</title>
+<meta name="description" content="The formal semantics of UVL: one Boolean variable per feature, translation rules for groups and constraints, CNF, Tseitin encoding and why counting needs full equivalences, DIMACS, SAT versus #SAT.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+</head>
+<body data-page="lesson" data-lesson="07-semantics">
+<main>
+<div class="kicker">Lección 07 · Lesson 07</div>
+<h1><span class="es">Semántica: de UVL a lógica</span><span class="en">Semantics: from UVL to logic</span></h1>
+<p class="lead"><span class="es">Un modelo UVL es mucho más que un dibujo: tiene un <b>significado matemático preciso</b>. Cada modelo booleano es una fórmula de lógica proposicional, y sus configuraciones válidas son exactamente las asignaciones que hacen verdadera esa fórmula. Esta traducción es lo que permite que un solver SAT diga si un modelo tiene features muertas, o que un contador como <a href="https://github.com/juaquicar/countless">countless</a> diga cuántas configuraciones tiene un modelo de 18.000 features. Aquí verás la traducción paso a paso, la forma normal conjuntiva (CNF), la codificación de Tseitin y el formato DIMACS.</span><span class="en">A UVL model is much more than a drawing: it has a <b>precise mathematical meaning</b>. Every Boolean model is a propositional-logic formula, and its valid configurations are exactly the assignments that make that formula true. This translation is what lets a SAT solver tell whether a model has dead features, or a counter such as <a href="https://github.com/juaquicar/countless">countless</a> tell how many configurations an 18,000-feature model has. Here you will see the translation step by step, conjunctive normal form (CNF), the Tseitin encoding and the DIMACS format.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Traducir cualquier modelo UVL booleano a una fórmula proposicional, regla a regla.</span><span class="en">Translate any Boolean UVL model into a propositional formula, rule by rule.</span></li>
+<li><span class="es">Qué son literales, cláusulas y CNF, y cómo convertir una fórmula a CNF (NNF + distribución).</span><span class="en">What literals, clauses and CNF are, and how to convert a formula to CNF (NNF + distribution).</span></li>
+<li><span class="es">Por qué la distribución puede explotar y cómo la evita Tseitin con variables auxiliares.</span><span class="en">Why distribution can blow up and how Tseitin avoids it with auxiliary variables.</span></li>
+<li><span class="es">Por qué, para <b>contar</b>, las auxiliares deben definirse con equivalencias completas.</span><span class="en">Why, for <b>counting</b>, the auxiliaries must be defined by full equivalences.</span></li>
+<li><span class="es">Leer y escribir el formato DIMACS CNF, y la diferencia entre SAT y #SAT.</span><span class="en">Read and write the DIMACS CNF format, and the difference between SAT and #SAT.</span></li>
+</ul></div>
+
+<h2 id="variables"><span class="es">Una variable por feature</span><span class="en">One variable per feature</span></h2>
+<p><span class="es">La idea, propuesta por Batory en 2005 y hoy estándar, es sencilla: a cada feature <i>f</i> le asociamos una variable booleana, que vale <b>verdadero</b> si la feature está seleccionada y <b>falso</b> si no. Una <b>configuración</b> es entonces una <b>asignación</b> de valores a todas las variables, y el modelo se traduce en una fórmula Φ tal que:</span><span class="en">The idea, proposed by Batory in 2005 and standard today, is simple: we associate each feature <i>f</i> with a Boolean variable that is <b>true</b> if the feature is selected and <b>false</b> otherwise. A <b>configuration</b> is then an <b>assignment</b> of values to all the variables, and the model is translated into a formula Φ such that:</span></p>
+<div class="step-viz" style="text-align:center;font:700 1.1rem var(--mono)"><span class="es">configuración válida ⟺ la asignación satisface Φ</span><span class="en">valid configuration ⟺ the assignment satisfies Φ</span></div>
+<p><span class="es">En lógica, una asignación que satisface una fórmula se llama un <b>modelo</b> de la fórmula (cuidado: «modelo» en el sentido lógico, no «modelo de características»). Por tanto, <b>contar configuraciones válidas es contar los modelos de Φ</b>. Con <i>n</i> features hay 2<sup><i>n</i></sup> asignaciones posibles; la fórmula selecciona cuáles son válidas.</span><span class="en">In logic, an assignment that satisfies a formula is called a <b>model</b> of the formula (careful: “model” in the logical sense, not “feature model”). Therefore, <b>counting valid configurations is counting the models of Φ</b>. With <i>n</i> features there are 2<sup><i>n</i></sup> possible assignments; the formula selects which ones are valid.</span></p>
+<table>
+<tr><th>UVL</th><th><span class="es">Lógica</span><span class="en">Logic</span></th><th><span class="es">Lectura</span><span class="en">Reading</span></th></tr>
+<tr><td><code>!A</code></td><td>¬A</td><td><span class="es">no A</span><span class="en">not A</span></td></tr>
+<tr><td><code>A &amp; B</code></td><td>A ∧ B</td><td><span class="es">A y B</span><span class="en">A and B</span></td></tr>
+<tr><td><code>A | B</code></td><td>A ∨ B</td><td><span class="es">A o B (o ambas)</span><span class="en">A or B (or both)</span></td></tr>
+<tr><td><code>A =&gt; B</code></td><td>A → B ≡ ¬A ∨ B</td><td><span class="es">si A entonces B</span><span class="en">if A then B</span></td></tr>
+<tr><td><code>A &lt;=&gt; B</code></td><td>A ↔ B</td><td><span class="es">A si y solo si B</span><span class="en">A if and only if B</span></td></tr>
+</table>
+
+<h2 id="rules"><span class="es">Las reglas de traducción</span><span class="en">The translation rules</span></h2>
+<p><span class="es">El árbol se traduce recorriéndolo de arriba abajo. Sea <i>r</i> la raíz, <i>p</i> un padre y <i>c</i>, <i>c</i><sub>1</sub>…<i>c</i><sub>k</sub> sus hijos en un grupo:</span><span class="en">The tree is translated by walking it top-down. Let <i>r</i> be the root, <i>p</i> a parent and <i>c</i>, <i>c</i><sub>1</sub>…<i>c</i><sub>k</sub> its children in a group:</span></p>
+<table>
+<tr><th><span class="es">Construcción</span><span class="en">Construct</span></th><th><span class="es">Fórmula</span><span class="en">Formula</span></th><th><span class="es">Intuición</span><span class="en">Intuition</span></th></tr>
+<tr><td><span class="es">Raíz</span><span class="en">Root</span></td><td><i>r</i></td><td><span class="es">El producto siempre existe.</span><span class="en">The product always exists.</span></td></tr>
+<tr><td><span class="es">Todo hijo (cualquier grupo)</span><span class="en">Every child (any group)</span></td><td><i>c</i> → <i>p</i></td><td><span class="es">No hay hijo sin padre.</span><span class="en">No child without its parent.</span></td></tr>
+<tr><td><code>mandatory</code></td><td><i>p</i> → <i>c</i></td><td><span class="es">Junto con la anterior: <i>p</i> ↔ <i>c</i>.</span><span class="en">Together with the previous one: <i>p</i> ↔ <i>c</i>.</span></td></tr>
+<tr><td><code>optional</code></td><td><span class="es">(nada más)</span><span class="en">(nothing else)</span></td><td><span class="es">Solo «hijo → padre».</span><span class="en">Only “child → parent”.</span></td></tr>
+<tr><td><code>or</code></td><td><i>p</i> → (<i>c</i><sub>1</sub> ∨ … ∨ <i>c</i><sub>k</sub>)</td><td><span class="es">Al menos uno.</span><span class="en">At least one.</span></td></tr>
+<tr><td><code>alternative</code></td><td><i>p</i> → (<i>c</i><sub>1</sub> ∨ … ∨ <i>c</i><sub>k</sub>) <span class="es">y</span><span class="en">and</span> ¬(<i>c</i><sub>i</sub> ∧ <i>c</i><sub>j</sub>) <span class="es">para todo</span><span class="en">for all</span> i &lt; j</td><td><span class="es">Al menos uno y nunca dos a la vez: exactamente uno.</span><span class="en">At least one and never two at once: exactly one.</span></td></tr>
+<tr><td><code>[n..m]</code></td><td><i>p</i> → <span class="es">al menos</span><span class="en">at least</span> <i>n</i> <span class="es">de</span><span class="en">of</span> {<i>c</i><sub>i</sub>} <span class="es">y</span><span class="en">and</span> <span class="es">como mucho</span><span class="en">at most</span> <i>m</i> <span class="es">de</span><span class="en">of</span> {<i>c</i><sub>i</sub>}</td><td><span class="es">Restricciones de cardinalidad (ver abajo).</span><span class="en">Cardinality constraints (see below).</span></td></tr>
+<tr><td><span class="es">Restricción cross-tree</span><span class="en">Cross-tree constraint</span></td><td><span class="es">la propia fórmula</span><span class="en">the formula itself</span></td><td><span class="es">Se traduce símbolo a símbolo.</span><span class="en">Translated symbol by symbol.</span></td></tr>
+</table>
+<p><span class="es">Φ es la <b>conjunción</b> (∧) de todas esas fórmulas. Para la cardinalidad <code>[n..m]</code> con <i>k</i> hijos, la codificación más directa (la que usa el motor del curso) es: «como mucho <i>m</i>» = ningún subconjunto de <i>m</i>+1 hijos puede estar entero a verdadero; «al menos <i>n</i>» = si el padre está, todo subconjunto de <i>k</i>−<i>n</i>+1 hijos contiene alguno a verdadero. Funciona, pero genera C(<i>k</i>, <i>m</i>+1) cláusulas, que crece muy deprisa; las herramientas industriales usan codificaciones con variables auxiliares (contadores secuenciales, totalizadores).</span><span class="en">Φ is the <b>conjunction</b> (∧) of all those formulas. For a cardinality <code>[n..m]</code> with <i>k</i> children, the most direct encoding (the one the course engine uses) is: “at most <i>m</i>” = no subset of <i>m</i>+1 children can be entirely true; “at least <i>n</i>” = if the parent is present, every subset of <i>k</i>−<i>n</i>+1 children contains a true one. It works, but it produces C(<i>k</i>, <i>m</i>+1) clauses, which grows very fast; industrial tools use encodings with auxiliary variables (sequential counters, totalisers).</span></p>
+<div class="note"><p><span class="es">Fíjate en que «hijo → padre» se aplica a <b>todos</b> los hijos, también a los de grupos <code>or</code> y <code>alternative</code>. Sin esa regla, la fórmula permitiría elegir <code>HD</code> sin <code>Screen</code>. Y fíjate en que las features <code>{abstract}</code> también tienen variable: la abstracción no cambia la lógica, solo cómo se interpreta la feature (aunque algunas herramientas pueden contar configuraciones proyectando sobre las features concretas, algo que veremos en la lección 11).</span><span class="en">Note that “child → parent” applies to <b>every</b> child, including those of <code>or</code> and <code>alternative</code> groups. Without that rule the formula would allow choosing <code>HD</code> without <code>Screen</code>. And note that <code>{abstract}</code> features also get a variable: abstractness does not change the logic, only how the feature is interpreted (although some tools may count configurations projected onto the concrete features, something we will see in lesson 11).</span></p></div>
+<p><span class="es">La pestaña <b>Lógica</b> de los laboratorios muestra exactamente esta traducción. Edita el modelo (cambia un grupo, añade una restricción) y mira cómo cambian las fórmulas:</span><span class="en">The labs' <b>Logic</b> tab shows exactly this translation. Edit the model (change a group, add a constraint) and watch the formulas change:</span></p>
+<script type="text/uvl" data-lab data-tabs="logic,diagram,all" data-title-es="Del árbol a las fórmulas" data-title-en="From the tree to the formulas">
+features
+    Phone
+        mandatory
+            Screen
+                alternative
+                    Basic
+                    HD
+        optional
+            Camera
+            GPS
+
+constraints
+    Camera => HD
+</script>
+
+<h2 id="stepper"><span class="es">Visualizador paso a paso</span><span class="en">Step-by-step visualiser</span></h2>
+<p><span class="es">Ahora, despacio. El visualizador aplica las reglas <b>una a una</b>. Empieza con 2<sup><i>n</i></sup> asignaciones (ninguna regla) y, con cada regla, muestra la cláusula que genera y <b>cuántas asignaciones sobreviven</b>. Al final, el número coincide con el recuento del modelo. Puedes editar el modelo (pequeño: el visualizador está pensado para pocas features).</span><span class="en">Now, slowly. The visualiser applies the rules <b>one at a time</b>. It starts with 2<sup><i>n</i></sup> assignments (no rules) and, with each rule, shows the clause it produces and <b>how many assignments survive</b>. At the end, the number matches the model's count. You can edit the model (keep it small: the visualiser is meant for few features).</span></p>
+<div class="step-viz" id="stepper-box">
+  <div class="two" style="align-items:start">
+    <textarea data-o="src" spellcheck="false" style="width:100%;height:230px;font:13px/1.45 var(--mono);background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical"></textarea>
+    <div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn" data-a="first">⏮</button><button class="btn" data-a="prev">◀</button><button class="btn primary" data-a="next">▶</button><button class="btn" data-a="last">⏭</button>
+      </div>
+      <div data-o="head" style="font:700 1rem var(--mono)"></div>
+      <div data-o="cur" style="margin:8px 0;min-height:4.5em"></div>
+      <div data-o="bar" style="height:14px;background:var(--bg3);border-radius:7px;overflow:hidden"><i style="display:block;height:100%;width:100%;background:var(--acc);transition:width .3s"></i></div>
+    </div>
+  </div>
+  <ol data-o="list" style="font:.84rem/1.6 var(--mono);margin-top:10px;max-height:260px;overflow:auto"></ol>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('stepper-box'), o = (k) => box.querySelector(`[data-o=${k}]`);
+  const L = () => document.documentElement.dataset.lang === 'es';
+  o('src').value = `features
+    Phone
+        mandatory
+            Screen
+                alternative
+                    Basic
+                    HD
+        optional
+            Camera
+            GPS
+
+constraints
+    Camera => HD
+`;
+  let steps = [], k = 0, cnf = null, err = null;
+  const name = (l) => (l > 0 ? '' : '¬') + (Math.abs(l) <= cnf.names.length ? cnf.names[Math.abs(l) - 1] : 'aux' + (Math.abs(l) - cnf.names.length));
+  function build() {
+    try {
+      const m = UVL.load(o('src').value);
+      const an = new UVL.Analyzer(m);
+      cnf = an.cnf; err = null;
+      if (cnf.names.length > 16) throw new Error(L() ? 'Demasiadas features para el visualizador (máx. 16).' : 'Too many features for the visualiser (max 16).');
+      steps = [];
+      cnf.clauses.forEach((cl, i) => {
+        const why = cnf.origin[i];
+        if (steps.length && steps[steps.length - 1].why === why) steps[steps.length - 1].cls.push(cl);
+        else steps.push({ why, cls: [cl] });
+      });
+      let acc = [];
+      steps.forEach((s) => { acc = acc.concat(s.cls); s.count = UVL.countCNF(cnf.nvars, acc); });
+      k = Math.min(k, steps.length);
+    } catch (e) { err = e; steps = []; k = 0; }
+    draw();
+  }
+  function draw() {
+    if (err) { o('head').textContent = ''; o('cur').innerHTML = `<span style="color:var(--red)">✖ ${LearnUVL.esc(err.message)}</span>`; o('list').innerHTML = ''; return; }
+    const total = 1n << BigInt(cnf.nvars);
+    const now = k === 0 ? total : steps[k - 1].count;
+    o('head').textContent = (L() ? `Paso ${k} de ${steps.length} · ` : `Step ${k} of ${steps.length} · `) + `${now} / ${total} ` + (L() ? 'asignaciones' : 'assignments');
+    o('bar').firstElementChild.style.width = (Number(now) / Number(total) * 100) + '%';
+    if (k === 0) o('cur').innerHTML = L() ? `Sin reglas: ${cnf.nvars} variables libres, 2<sup>${cnf.nvars}</sup> = ${total} asignaciones. Pulsa ▶.` : `No rules: ${cnf.nvars} free variables, 2<sup>${cnf.nvars}</sup> = ${total} assignments. Press ▶.`;
+    else {
+      const s = steps[k - 1], prev = k === 1 ? total : steps[k - 2].count;
+      o('cur').innerHTML = `<b style="color:var(--gold)">${LearnUVL.esc(s.why)}</b><br>` + s.cls.map((cl) => `<code>${cl.map(name).join(' ∨ ')}</code> &nbsp; <span style="color:var(--mute)">${cl.join(' ')} 0</span>`).join('<br>') +
+        `<br><span style="color:var(--mute)">${L() ? 'elimina' : 'removes'} ${prev - s.count} ${L() ? 'asignaciones' : 'assignments'}</span>`;
+    }
+    o('list').innerHTML = steps.map((s, i) => `<li style="opacity:${i < k ? 1 : .3}">${LearnUVL.esc(s.why)} → <b>${s.count}</b></li>`).join('');
+  }
+  box.querySelector('[data-a=first]').onclick = () => { k = 0; draw(); };
+  box.querySelector('[data-a=prev]').onclick = () => { k = Math.max(0, k - 1); draw(); };
+  box.querySelector('[data-a=next]').onclick = () => { k = Math.min(steps.length, k + 1); draw(); };
+  box.querySelector('[data-a=last]').onclick = () => { k = steps.length; draw(); };
+  let tm; o('src').oninput = () => { clearTimeout(tm); tm = setTimeout(build, 300); };
+  document.addEventListener('langchange', draw);
+  build();
+})();
+</script>
+<div class="tip"><p><span class="es">Observa qué reglas eliminan más asignaciones. La raíz sola elimina la mitad (todas las que tienen Phone a falso). Algunas reglas no eliminan nada en ese momento porque ya estaban implicadas por las anteriores: son <b>redundantes</b> en contexto, pero no se pueden quitar en general sin comprobarlo.</span><span class="en">Notice which rules remove the most assignments. The root alone removes half (all those with Phone false). Some rules remove nothing at that point because they were already implied by the previous ones: they are <b>redundant</b> in context, but in general they cannot be dropped without checking.</span></p></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Qué fórmulas genera un grupo <code>alternative</code> bajo <i>P</i> con hijos A, B, C (además de A→P, B→P, C→P)?</span><span class="en">Which formulas does an <code>alternative</code> group under <i>P</i> with children A, B, C generate (besides A→P, B→P, C→P)?</span></p>
+<ol><li>P → (A ∧ B ∧ C)</li><li>P → (A ∨ B ∨ C), ¬(A ∧ B), ¬(A ∧ C), ¬(B ∧ C)</li><li>P → (A ∨ B ∨ C)</li><li>A ↔ ¬B, B ↔ ¬C</li></ol>
+<p class="why"><span class="es">«Al menos uno» (la disyunción condicionada al padre) más «como mucho uno» (una exclusión por cada pareja). La opción 3 es el grupo <code>or</code>.</span><span class="en">“At least one” (the disjunction guarded by the parent) plus “at most one” (one exclusion per pair). Option 3 is the <code>or</code> group.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">Un modelo tiene 5 features y ninguna regla salvo la raíz. ¿Cuántas asignaciones satisfacen la fórmula?</span><span class="en">A model has 5 features and no rule other than the root. How many assignments satisfy the formula?</span></p>
+<ol><li>32</li><li>5</li><li>31</li><li>16</li></ol>
+<p class="why"><span class="es">La raíz fija una variable a verdadero; las otras 4 quedan libres: 2<sup>4</sup> = 16. (En un modelo real esas 4 tendrían al menos la regla hijo → padre, que con la raíz siempre presente no recorta nada si cuelgan directamente de ella.)</span><span class="en">The root fixes one variable to true; the other 4 are free: 2<sup>4</sup> = 16. (In a real model those 4 would at least have the child → parent rule, which removes nothing if they hang directly from the always-present root.)</span></p>
+</div>
+
+<h2 id="cnf"><span class="es">Forma normal conjuntiva (CNF)</span><span class="en">Conjunctive normal form (CNF)</span></h2>
+<p><span class="es">Los solvers SAT y los contadores no aceptan fórmulas arbitrarias: casi todos trabajan en <b>CNF</b>. El vocabulario:</span><span class="en">SAT solvers and counters do not accept arbitrary formulas: almost all of them work in <b>CNF</b>. The vocabulary:</span></p>
+<ul>
+<li><span class="es"><b>Literal</b>: una variable (<i>x</i>) o su negación (¬<i>x</i>).</span><span class="en"><b>Literal</b>: a variable (<i>x</i>) or its negation (¬<i>x</i>).</span></li>
+<li><span class="es"><b>Cláusula</b>: una disyunción (∨) de literales, por ejemplo ¬Camera ∨ HD. Se satisface si <b>al menos un</b> literal es verdadero. La cláusula vacía es siempre falsa.</span><span class="en"><b>Clause</b>: a disjunction (∨) of literals, for example ¬Camera ∨ HD. It is satisfied if <b>at least one</b> literal is true. The empty clause is always false.</span></li>
+<li><span class="es"><b>CNF</b>: una conjunción (∧) de cláusulas. Se satisface si <b>todas</b> las cláusulas se satisfacen.</span><span class="en"><b>CNF</b>: a conjunction (∧) of clauses. It is satisfied if <b>every</b> clause is satisfied.</span></li>
+</ul>
+<p><span class="es">Buena noticia: las reglas del árbol ya son cláusulas o casi. <i>c</i> → <i>p</i> es ¬<i>c</i> ∨ <i>p</i>; <i>p</i> → (<i>c</i><sub>1</sub> ∨ <i>c</i><sub>2</sub>) es ¬<i>p</i> ∨ <i>c</i><sub>1</sub> ∨ <i>c</i><sub>2</sub>; ¬(<i>a</i> ∧ <i>b</i>) es ¬<i>a</i> ∨ ¬<i>b</i>. El trabajo está en las restricciones cross-tree, que pueden ser fórmulas cualesquiera. El método clásico tiene tres pasos:</span><span class="en">Good news: the tree rules are already clauses, or nearly. <i>c</i> → <i>p</i> is ¬<i>c</i> ∨ <i>p</i>; <i>p</i> → (<i>c</i><sub>1</sub> ∨ <i>c</i><sub>2</sub>) is ¬<i>p</i> ∨ <i>c</i><sub>1</sub> ∨ <i>c</i><sub>2</sub>; ¬(<i>a</i> ∧ <i>b</i>) is ¬<i>a</i> ∨ ¬<i>b</i>. The work lies in cross-tree constraints, which can be arbitrary formulas. The classic method has three steps:</span></p>
+<ol>
+<li><span class="es"><b>Eliminar → y ↔</b>: <i>a</i> → <i>b</i> ≡ ¬<i>a</i> ∨ <i>b</i>; <i>a</i> ↔ <i>b</i> ≡ (¬<i>a</i> ∨ <i>b</i>) ∧ (<i>a</i> ∨ ¬<i>b</i>).</span><span class="en"><b>Eliminate → and ↔</b>: <i>a</i> → <i>b</i> ≡ ¬<i>a</i> ∨ <i>b</i>; <i>a</i> ↔ <i>b</i> ≡ (¬<i>a</i> ∨ <i>b</i>) ∧ (<i>a</i> ∨ ¬<i>b</i>).</span></li>
+<li><span class="es"><b>Empujar las negaciones hacia dentro</b> (forma normal negada, <b>NNF</b>) con De Morgan: ¬(<i>a</i> ∧ <i>b</i>) ≡ ¬<i>a</i> ∨ ¬<i>b</i>, ¬(<i>a</i> ∨ <i>b</i>) ≡ ¬<i>a</i> ∧ ¬<i>b</i>, ¬¬<i>a</i> ≡ <i>a</i>.</span><span class="en"><b>Push negations inwards</b> (negation normal form, <b>NNF</b>) with De Morgan: ¬(<i>a</i> ∧ <i>b</i>) ≡ ¬<i>a</i> ∨ ¬<i>b</i>, ¬(<i>a</i> ∨ <i>b</i>) ≡ ¬<i>a</i> ∧ ¬<i>b</i>, ¬¬<i>a</i> ≡ <i>a</i>.</span></li>
+<li><span class="es"><b>Distribuir ∨ sobre ∧</b>: <i>a</i> ∨ (<i>b</i> ∧ <i>c</i>) ≡ (<i>a</i> ∨ <i>b</i>) ∧ (<i>a</i> ∨ <i>c</i>).</span><span class="en"><b>Distribute ∨ over ∧</b>: <i>a</i> ∨ (<i>b</i> ∧ <i>c</i>) ≡ (<i>a</i> ∨ <i>b</i>) ∧ (<i>a</i> ∨ <i>c</i>).</span></li>
+</ol>
+<p><span class="es">Ejemplo con <code>Sport =&gt; Turbo &amp; !Eco</code>:</span><span class="en">Example with <code>Sport =&gt; Turbo &amp; !Eco</code>:</span></p>
+<pre class="code">
+Sport → (Turbo ∧ ¬Eco)
+≡ ¬Sport ∨ (Turbo ∧ ¬Eco)                  (1) eliminate →
+≡ (¬Sport ∨ Turbo) ∧ (¬Sport ∨ ¬Eco)       (3) distribute
+</pre>
+<p><span class="es">Y uno con negación delante, <code>!(Sunroof &amp; (Convertible | Van))</code>:</span><span class="en">And one with a leading negation, <code>!(Sunroof &amp; (Convertible | Van))</code>:</span></p>
+<pre class="code">
+¬(Sunroof ∧ (Convertible ∨ Van))
+≡ ¬Sunroof ∨ (¬Convertible ∧ ¬Van)                     (2) De Morgan twice
+≡ (¬Sunroof ∨ ¬Convertible) ∧ (¬Sunroof ∨ ¬Van)        (3) distribute
+</pre>
+<h3><span class="es">La explosión de la distribución</span><span class="en">The distribution blow-up</span></h3>
+<p><span class="es">La distribución es correcta, pero puede ser catastrófica. Una disyunción de <i>n</i> conjunciones de dos literales, (<i>a</i><sub>1</sub> ∧ <i>b</i><sub>1</sub>) ∨ … ∨ (<i>a</i><sub>n</sub> ∧ <i>b</i><sub>n</sub>), produce <b>2<sup><i>n</i></sup> cláusulas</b> de <i>n</i> literales cada una: hay que elegir un literal de cada pareja de todas las formas posibles. Y no es un defecto del método: <b>no existe</b> ninguna CNF equivalente (sobre las mismas variables) más pequeña para esa fórmula.</span><span class="en">Distribution is correct, but it can be catastrophic. A disjunction of <i>n</i> two-literal conjunctions, (<i>a</i><sub>1</sub> ∧ <i>b</i><sub>1</sub>) ∨ … ∨ (<i>a</i><sub>n</sub> ∧ <i>b</i><sub>n</sub>), produces <b>2<sup><i>n</i></sup> clauses</b> of <i>n</i> literals each: you must pick one literal from each pair in every possible way. And it is not a flaw of the method: <b>no</b> smaller equivalent CNF (over the same variables) exists for that formula.</span></p>
+<div class="step-viz" id="blow">
+  <input type="range" min="1" max="40" value="7" style="width:100%" aria-label="n">
+  <div style="display:flex;gap:30px;flex-wrap:wrap;align-items:baseline">
+    <div><i>n</i> = <b data-o="n" style="font:800 1.4rem var(--mono)">7</b></div>
+    <div><span class="es">Distribución:</span><span class="en">Distribution:</span> <b data-o="d" style="font:800 1.4rem var(--mono);color:var(--red)"></b> <span class="es">cláusulas</span><span class="en">clauses</span></div>
+    <div>Tseitin: <b data-o="t" style="font:800 1.4rem var(--mono);color:var(--green)"></b> <span class="es">cláusulas</span><span class="en">clauses</span> (+<b data-o="a"></b> aux)</div>
+  </div>
+  <div data-o="f" style="font:.85rem var(--mono);color:var(--mute);margin-top:6px;overflow-wrap:anywhere"></div>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('blow'), r = box.querySelector('input'), o = (k) => box.querySelector(`[data-o=${k}]`);
+  function upd() {
+    const n = +r.value;
+    o('n').textContent = n;
+    o('d').textContent = UVL.prettyBig(1n << BigInt(n));
+    // n "and" gates + (n-1) binary "or" gates, 3 clauses each, + 1 unit clause for the top
+    const aux = 2 * n - 1;
+    o('t').textContent = 3 * aux + 1; o('a').textContent = aux;
+    o('f').textContent = Array.from({ length: Math.min(n, 12) }, (_, i) => `(a${i + 1} ∧ b${i + 1})`).join(' ∨ ') + (n > 12 ? ' ∨ …' : '');
+  }
+  r.oninput = upd; upd();
+})();
+</script>
+
+<h2 id="tseitin"><span class="es">La codificación de Tseitin</span><span class="en">The Tseitin encoding</span></h2>
+<p><span class="es">G. S. Tseitin (1968) propuso evitar la explosión introduciendo una <b>variable auxiliar</b> nueva por cada subfórmula, y escribir cláusulas que la <b>definen</b>. Para una puerta <i>x</i> ≡ (<i>a</i> ∧ <i>b</i>):</span><span class="en">G. S. Tseitin (1968) proposed avoiding the blow-up by introducing a new <b>auxiliary variable</b> for every subformula, and writing clauses that <b>define</b> it. For a gate <i>x</i> ≡ (<i>a</i> ∧ <i>b</i>):</span></p>
+<table>
+<tr><th><span class="es">Definición</span><span class="en">Definition</span></th><th><span class="es">Cláusulas de «<i>x</i> → …»</span><span class="en">Clauses for “<i>x</i> → …”</span></th><th><span class="es">Cláusulas de «… → <i>x</i>»</span><span class="en">Clauses for “… → <i>x</i>”</span></th></tr>
+<tr><td><i>x</i> ↔ (<i>a</i> ∧ <i>b</i>)</td><td>(¬<i>x</i> ∨ <i>a</i>), (¬<i>x</i> ∨ <i>b</i>)</td><td>(<i>x</i> ∨ ¬<i>a</i> ∨ ¬<i>b</i>)</td></tr>
+<tr><td><i>x</i> ↔ (<i>a</i> ∨ <i>b</i>)</td><td>(¬<i>x</i> ∨ <i>a</i> ∨ <i>b</i>)</td><td>(<i>x</i> ∨ ¬<i>a</i>), (<i>x</i> ∨ ¬<i>b</i>)</td></tr>
+<tr><td><i>x</i> ↔ (<i>a</i> → <i>b</i>)</td><td>(¬<i>x</i> ∨ ¬<i>a</i> ∨ <i>b</i>)</td><td>(<i>x</i> ∨ <i>a</i>), (<i>x</i> ∨ ¬<i>b</i>)</td></tr>
+<tr><td><i>x</i> ↔ (<i>a</i> ↔ <i>b</i>)</td><td>(¬<i>x</i> ∨ ¬<i>a</i> ∨ <i>b</i>), (¬<i>x</i> ∨ <i>a</i> ∨ ¬<i>b</i>)</td><td>(<i>x</i> ∨ <i>a</i> ∨ <i>b</i>), (<i>x</i> ∨ ¬<i>a</i> ∨ ¬<i>b</i>)</td></tr>
+</table>
+<p><span class="es">Se define una auxiliar por puerta, de abajo arriba, y al final se añade la cláusula unitaria que afirma la auxiliar de la raíz de la fórmula. El tamaño es <b>lineal</b> en el tamaño de la fórmula: para el ejemplo de las <i>n</i> parejas, 3(2<i>n</i>−1)+1 cláusulas en lugar de 2<sup><i>n</i></sup>.</span><span class="en">One auxiliary is defined per gate, bottom-up, and finally a unit clause asserting the auxiliary of the formula's root is added. The size is <b>linear</b> in the size of the formula: for the <i>n</i>-pair example, 3(2<i>n</i>−1)+1 clauses instead of 2<sup><i>n</i></sup>.</span></p>
+<p><span class="es">El precio es que la CNF resultante ya <b>no es equivalente</b> a la original (tiene variables nuevas), sino <b>equisatisfacible</b>: una es satisfacible si y solo si lo es la otra. Para un solver SAT eso basta. Para contar, hay que mirar más de cerca.</span><span class="en">The price is that the resulting CNF is no longer <b>equivalent</b> to the original (it has new variables) but <b>equisatisfiable</b>: one is satisfiable if and only if the other is. For a SAT solver that is enough. For counting, we need to look closer.</span></p>
+
+<h3><span class="es">Tseitin y el conteo: por qué hacen falta equivalencias completas</span><span class="en">Tseitin and counting: why full equivalences are needed</span></h3>
+<p><span class="es">Muchos codificadores usan solo la mitad de las cláusulas: las de «<i>x</i> → …» (codificación de Plaisted–Greenbaum, según la polaridad). Sigue siendo equisatisfacible y produce menos cláusulas, así que es muy popular en SAT. Pero entonces una auxiliar puede valer <b>falso aunque su subfórmula sea verdadera</b>: la auxiliar queda libre. Cada configuración válida puede extenderse a las auxiliares de <b>varias</b> maneras y el contador las cuenta todas: <b>el recuento sale inflado</b>.</span><span class="en">Many encoders use only half of the clauses: those for “<i>x</i> → …” (the Plaisted–Greenbaum encoding, depending on polarity). It remains equisatisfiable and yields fewer clauses, so it is very popular in SAT. But then an auxiliary can be <b>false even though its subformula is true</b>: the auxiliary is left free. Each valid configuration can be extended to the auxiliaries in <b>several</b> ways and the counter counts them all: <b>the count comes out inflated</b>.</span></p>
+<p><span class="es">Con la equivalencia completa <i>x</i> ↔ φ, el valor de cada auxiliar queda <b>funcionalmente determinado</b> por las variables originales: cada configuración válida se extiende de <b>exactamente una</b> manera. Por eso el número de modelos de la CNF es exactamente el número de configuraciones. Es lo que hacen el motor de este curso y countless. (La alternativa es contar <b>proyectando</b> sobre las variables originales, el llamado conteo proyectado, que es un problema más difícil.)</span><span class="en">With the full equivalence <i>x</i> ↔ φ, the value of each auxiliary is <b>functionally determined</b> by the original variables: each valid configuration extends in <b>exactly one</b> way. That is why the number of models of the CNF is exactly the number of configurations. It is what this course's engine and countless do. (The alternative is to count <b>projecting</b> onto the original variables, so-called projected counting, which is a harder problem.)</span></p>
+<p><span class="es">Compruébalo tú mismo. Elige o escribe una fórmula; el widget la codifica de las dos maneras (sobre su forma NNF) y cuenta los modelos con el contador del curso:</span><span class="en">Check it yourself. Pick or write a formula; the widget encodes it both ways (over its NNF form) and counts the models with the course's counter:</span></p>
+<div class="step-viz" id="tseitin-box">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <select data-o="preset"></select>
+    <input data-o="f" style="flex:1;min-width:220px;font:14px var(--mono);background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px" spellcheck="false" aria-label="formula">
+  </div>
+  <table style="margin-top:10px">
+    <tr><th></th><th><span class="es">Variables</span><span class="en">Variables</span></th><th><span class="es">Cláusulas</span><span class="en">Clauses</span></th><th><span class="es">Modelos</span><span class="en">Models</span></th></tr>
+    <tr><td><span class="es">Fórmula original (tabla de verdad)</span><span class="en">Original formula (truth table)</span></td><td data-o="v0"></td><td>—</td><td data-o="m0" style="font-weight:800"></td></tr>
+    <tr><td><span class="es">Tseitin con equivalencias (↔)</span><span class="en">Tseitin with equivalences (↔)</span></td><td data-o="v1"></td><td data-o="c1"></td><td data-o="m1" style="font-weight:800;color:var(--green)"></td></tr>
+    <tr><td><span class="es">Tseitin de un solo sentido (→)</span><span class="en">One-sided Tseitin (→)</span></td><td data-o="v2"></td><td data-o="c2"></td><td data-o="m2" style="font-weight:800;color:var(--red)"></td></tr>
+  </table>
+  <div data-o="msg" style="font-size:.92rem"></div>
+  <details style="margin-top:8px"><summary><span class="es">Ver las cláusulas</span><span class="en">Show the clauses</span></summary><div class="two" style="align-items:start"><pre class="dimacs" data-o="full"></pre><pre class="dimacs" data-o="half"></pre></div></details>
+</div>
+<script>
+(function () {
+  const PRESETS = ['(A & B) | (C & D)', 'A => (B | C)', '(A & B) | (C & D) | (E & F)', '!(A & B) | (C <=> D)', 'A | B | C | D'];
+  const box = document.getElementById('tseitin-box'), o = (k) => box.querySelector(`[data-o=${k}]`);
+  const L = () => document.documentElement.dataset.lang === 'es';
+  o('preset').innerHTML = PRESETS.map((p) => `<option>${LearnUVL.esc(p)}</option>`).join('');
+  o('f').value = PRESETS[0];
+  o('preset').onchange = () => { o('f').value = o('preset').value; run(); };
+  let tm; o('f').oninput = () => { clearTimeout(tm); tm = setTimeout(run, 250); };
+  function nnf(e, neg) {
+    switch (e.op) {
+      case 'ref': return { op: 'lit', name: e.name, neg };
+      case 'bool': return { op: 'const', v: e.v !== neg };
+      case '!': return nnf(e.a, !neg);
+      case '&': return { op: neg ? '|' : '&', a: nnf(e.a, neg), b: nnf(e.b, neg) };
+      case '|': return { op: neg ? '&' : '|', a: nnf(e.a, neg), b: nnf(e.b, neg) };
+      case '=>': return nnf({ op: '|', a: { op: '!', a: e.a }, b: e.b }, neg);
+      case '<=>': return nnf({ op: '&', a: { op: '=>', a: e.a, b: e.b }, b: { op: '=>', a: e.b, b: e.a } }, neg);
+    }
+    throw new Error((L() ? 'Operador no admitido aquí: ' : 'Operator not supported here: ') + e.op);
+  }
+  function encode(f, vars, full) {
+    let nv = vars.length; const cls = [], label = [];
+    const id = (n) => vars.indexOf(n) + 1;
+    function go(e) {
+      if (e.op === 'lit') return e.neg ? -id(e.name) : id(e.name);
+      if (e.op === 'const') { const v = ++nv; cls.push([e.v ? v : -v]); return v; }
+      const a = go(e.a), b = go(e.b), x = ++nv;
+      label[x] = e.op === '&' ? '∧' : '∨';
+      if (e.op === '&') { cls.push([-x, a], [-x, b]); if (full) cls.push([x, -a, -b]); }
+      else { cls.push([-x, a, b]); if (full) cls.push([x, -a], [x, -b]); }
+      return x;
+    }
+    const top = go(f); cls.push([top]);
+    return { nv, cls };
+  }
+  function evalE(e, asg) {
+    switch (e.op) {
+      case 'ref': return asg[e.name];
+      case 'bool': return e.v;
+      case '!': return !evalE(e.a, asg);
+      case '&': return evalE(e.a, asg) && evalE(e.b, asg);
+      case '|': return evalE(e.a, asg) || evalE(e.b, asg);
+      case '=>': return !evalE(e.a, asg) || evalE(e.b, asg);
+      case '<=>': return evalE(e.a, asg) === evalE(e.b, asg);
+    }
+    throw new Error('op ' + e.op);
+  }
+  function show(enc, vars) {
+    const nm = (l) => (l < 0 ? '¬' : '') + (Math.abs(l) <= vars.length ? vars[Math.abs(l) - 1] : 'x' + (Math.abs(l) - vars.length));
+    return enc.cls.map((c) => c.map(nm).join(' ∨ ')).join('\n');
+  }
+  function run() {
+    const src = o('f').value.trim();
+    try {
+      const vars = [...new Set(src.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [])].filter((v) => v !== 'true' && v !== 'false');
+      if (!vars.length || vars.length > 12) throw new Error(L() ? 'Usa entre 1 y 12 variables.' : 'Use between 1 and 12 variables.');
+      const model = UVL.load(`features\n    Root__\n        optional\n${vars.map((v) => '            ' + v).join('\n')}\nconstraints\n    ${src}\n`);
+      const e = model.constraints[0];
+      let m0 = 0;
+      for (let x = 0; x < (1 << vars.length); x++) { const asg = {}; vars.forEach((v, i) => (asg[v] = !!((x >> i) & 1))); if (evalE(e, asg)) m0++; }
+      const f = nnf(e, false);
+      const A = encode(f, vars, true), B = encode(f, vars, false);
+      const mA = UVL.countCNF(A.nv, A.cls), mB = UVL.countCNF(B.nv, B.cls);
+      o('v0').textContent = vars.length; o('m0').textContent = m0;
+      o('v1').textContent = `${vars.length} + ${A.nv - vars.length} aux`; o('c1').textContent = A.cls.length; o('m1').textContent = mA;
+      o('v2').textContent = `${vars.length} + ${B.nv - vars.length} aux`; o('c2').textContent = B.cls.length; o('m2').textContent = mB;
+      o('full').textContent = (L() ? 'c con equivalencias\n' : 'c with equivalences\n') + show(A, vars);
+      o('half').textContent = (L() ? 'c un solo sentido\n' : 'c one-sided\n') + show(B, vars);
+      const ok = BigInt(m0) === mA;
+      o('msg').innerHTML = (ok ? '✔ ' : '✖ ') + (L()
+        ? `Con equivalencias, ${mA} = ${m0}: el recuento se conserva. ${mB === BigInt(m0) ? 'En esta fórmula el de un solo sentido también coincide (no hay auxiliares que puedan quedar libres).' : `Con un solo sentido salen ${mB}: ${mB - BigInt(m0)} modelos «fantasma» por auxiliares libres. Ambas codificaciones son satisfacibles a la vez: para SAT dan igual; para #SAT, no.`}`
+        : `With equivalences, ${mA} = ${m0}: the count is preserved. ${mB === BigInt(m0) ? 'For this formula the one-sided one matches too (no auxiliary can be left free).' : `With one-sided clauses you get ${mB}: ${mB - BigInt(m0)} “ghost” models from free auxiliaries. Both encodings are satisfiable together: for SAT it makes no difference; for #SAT it does.`}`);
+    } catch (err) {
+      o('msg').innerHTML = `<span style="color:var(--red)">✖ ${LearnUVL.esc(err.message)}</span>`;
+      ['v0', 'm0', 'v1', 'c1', 'm1', 'v2', 'c2', 'm2'].forEach((k) => (o(k).textContent = '—'));
+    }
+  }
+  document.addEventListener('langchange', run);
+  run();
+})();
+</script>
+<p><span class="es">Con <code>(A &amp; B) | (C &amp; D)</code>: la fórmula tiene 7 modelos sobre A, B, C, D. Con equivalencias, la CNF tiene 7 modelos. Con un solo sentido, 9: por ejemplo, con A, B, C y D a verdadero, la versión de un solo sentido admite tres valores de las auxiliares de las dos conjunciones (ambas verdaderas, solo una, solo la otra), y las tres se cuentan.</span><span class="en">With <code>(A &amp; B) | (C &amp; D)</code>: the formula has 7 models over A, B, C, D. With equivalences, the CNF has 7 models. One-sided, 9: for example, with A, B, C and D all true, the one-sided version admits three values for the auxiliaries of the two conjunctions (both true, only one, only the other), and all three are counted.</span></p>
+<div class="pro"><p><span class="es"><b>Lo que hace el motor del curso.</b> Para cada restricción booleana intenta primero la distribución; si produce como mucho 64 cláusulas, la usa (equivalente, sin auxiliares). Si no, aplica Tseitin <b>con equivalencias completas</b>. En el laboratorio siguiente la restricción de 7 parejas daría 128 cláusulas por distribución; mira en la pestaña CNF las auxiliares y en Análisis la línea «CNF: … (13 aux)». El recuento, 14.197, es exacto.</span><span class="en"><b>What the course engine does.</b> For each Boolean constraint it first tries distribution; if it yields at most 64 clauses, it uses it (equivalent, no auxiliaries). Otherwise it applies Tseitin <b>with full equivalences</b>. In the next lab the 7-pair constraint would give 128 clauses by distribution; look at the auxiliaries in the CNF tab and at the line “CNF: … (13 aux)” in Analysis. The count, 14,197, is exact.</span></p></div>
+<script type="text/uvl" data-lab data-tabs="cnf,analysis" data-height="300" data-title-es="Tseitin en acción" data-title-en="Tseitin in action">
+features
+    R
+        optional
+            A
+            B
+            C
+            D
+            E
+            F
+            G
+            H
+            I
+            J
+            K
+            L
+            M
+            N
+
+constraints
+    (A & B) | (C & D) | (E & F) | (G & H) | (I & J) | (K & L) | (M & N)
+</script>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Qué significa que dos fórmulas sean <b>equisatisfacibles</b>?</span><span class="en">What does it mean for two formulas to be <b>equisatisfiable</b>?</span></p>
+<ol><li><span class="es">Que tienen exactamente los mismos modelos.</span><span class="en">That they have exactly the same models.</span></li><li><span class="es">Que tienen el mismo número de modelos.</span><span class="en">That they have the same number of models.</span></li><li><span class="es">Que una es satisfacible si y solo si la otra lo es.</span><span class="en">That one is satisfiable if and only if the other is.</span></li><li><span class="es">Que tienen las mismas variables.</span><span class="en">That they have the same variables.</span></li></ol>
+<p class="why"><span class="es">Es la garantía mínima de Tseitin, suficiente para SAT. Para contar se necesita más: que el número de modelos se conserve, lo que se logra con auxiliares definidas por equivalencia.</span><span class="en">It is Tseitin's minimal guarantee, enough for SAT. Counting needs more: that the number of models is preserved, which is achieved with auxiliaries defined by equivalence.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Un codificador usa Tseitin de un solo sentido y un contador #SAT devuelve 1.000 modelos. ¿Qué puedes afirmar del modelo de características?</span><span class="en">An encoder uses one-sided Tseitin and a #SAT counter returns 1,000 models. What can you say about the feature model?</span></p>
+<ol><li><span class="es">Que tiene como mucho 1.000 configuraciones válidas, y al menos una.</span><span class="en">That it has at most 1,000 valid configurations, and at least one.</span></li><li><span class="es">Que tiene exactamente 1.000 configuraciones.</span><span class="en">That it has exactly 1,000 configurations.</span></li><li><span class="es">Que tiene al menos 1.000 configuraciones.</span><span class="en">That it has at least 1,000 configurations.</span></li></ol>
+<p class="why"><span class="es">Cada configuración válida se extiende a al menos una asignación de las auxiliares (por eso hay al menos una, ya que la CNF es satisfacible) y posiblemente a varias, así que 1.000 es una cota superior. Para el valor exacto: equivalencias completas o conteo proyectado.</span><span class="en">Each valid configuration extends to at least one assignment of the auxiliaries (hence at least one exists, since the CNF is satisfiable) and possibly to several, so 1,000 is an upper bound. For the exact value: full equivalences or projected counting.</span></p>
+</div>
+
+<h2 id="dimacs"><span class="es">El formato DIMACS CNF</span><span class="en">The DIMACS CNF format</span></h2>
+<p><span class="es">DIMACS es el formato de texto universal para CNF: lo leen todos los solvers SAT, todos los contadores de modelos y las competiciones de ambos. Es tan simple que se aprende en un minuto:</span><span class="en">DIMACS is the universal text format for CNF: every SAT solver, every model counter and their competitions read it. It is so simple you can learn it in a minute:</span></p>
+<ul>
+<li><span class="es">Las variables son los enteros 1, 2, 3…; el literal negado es el número negativo (<code>-3</code> = ¬<i>x</i><sub>3</sub>).</span><span class="en">Variables are the integers 1, 2, 3…; a negated literal is the negative number (<code>-3</code> = ¬<i>x</i><sub>3</sub>).</span></li>
+<li><span class="es">Las líneas que empiezan por <code>c</code> son comentarios. Por convención, muchas herramientas de modelos de características (FeatureIDE, countless, este curso) escriben ahí la correspondencia <code>c 3 Camera</code>.</span><span class="en">Lines starting with <code>c</code> are comments. By convention many feature-model tools (FeatureIDE, countless, this course) write the mapping there: <code>c 3 Camera</code>.</span></li>
+<li><span class="es">La cabecera <code>p cnf V C</code> declara el número de variables <i>V</i> y de cláusulas <i>C</i>.</span><span class="en">The header <code>p cnf V C</code> declares the number of variables <i>V</i> and clauses <i>C</i>.</span></li>
+<li><span class="es">Cada cláusula es una lista de literales separados por espacios y terminada en <code>0</code> (por eso la variable 0 no existe).</span><span class="en">Each clause is a list of space-separated literals terminated by <code>0</code> (that is why variable 0 does not exist).</span></li>
+</ul>
+<p><span class="es">El modelo del teléfono en DIMACS (1 Phone, 2 Screen, 3 Basic, 4 HD, 5 Camera, 6 GPS):</span><span class="en">The phone model in DIMACS (1 Phone, 2 Screen, 3 Basic, 4 HD, 5 Camera, 6 GPS):</span></p>
+<pre class="code">
+c 1 Phone
+c 2 Screen
+c 3 Basic
+c 4 HD
+c 5 Camera
+c 6 GPS
+p cnf 6 10
+1 0
+-2 1 0
+-1 2 0
+-3 2 0
+-4 2 0
+-2 3 4 0
+-3 -4 0
+-5 1 0
+-6 1 0
+-5 4 0
+</pre>
+<p><span class="es">Léelo línea a línea: <code>1 0</code> es la raíz; <code>-2 1 0</code> es ¬Screen ∨ Phone (hijo → padre); <code>-1 2 0</code> es Phone → Screen (mandatory); <code>-2 3 4 0</code> es Screen → Basic ∨ HD; <code>-3 -4 0</code> es «no Basic y HD a la vez»; <code>-5 4 0</code> es Camera → HD. La pestaña <b>CNF</b> de cada laboratorio genera esto automáticamente, con comentarios que indican de qué regla sale cada cláusula, y un botón para descargar el fichero <code>.cnf</code> y pasárselo a cualquier solver.</span><span class="en">Read it line by line: <code>1 0</code> is the root; <code>-2 1 0</code> is ¬Screen ∨ Phone (child → parent); <code>-1 2 0</code> is Phone → Screen (mandatory); <code>-2 3 4 0</code> is Screen → Basic ∨ HD; <code>-3 -4 0</code> is “not Basic and HD together”; <code>-5 4 0</code> is Camera → HD. Every lab's <b>CNF</b> tab generates this automatically, with comments saying which rule each clause comes from, and a button to download the <code>.cnf</code> file and feed it to any solver.</span></p>
+<script type="text/uvl" data-lab data-tabs="cnf,logic,diagram" data-title-es="UVL → DIMACS" data-title-en="UVL → DIMACS">
+features
+    Phone
+        mandatory
+            Screen
+                alternative
+                    Basic
+                    HD
+        optional
+            Camera
+            GPS
+
+constraints
+    Camera => HD
+</script>
+<pre class="code bash">
+# what you can do with the downloaded file
+minisat model.cnf              # SAT: is there at least one valid configuration?
+sharpSAT model.cnf             # #SAT: how many?
+d4 -i model.cnf -m counting    # #SAT via knowledge compilation (d-DNNF)
+countless model.uvl            # straight from UVL (lesson 11)
+</pre>
+<p style="font-size:.9rem;color:var(--mute)"><span class="es">Las opciones exactas de cada herramienta varían entre versiones; consulta su documentación.</span><span class="en">The exact options of each tool vary between versions; check their documentation.</span></p>
+
+<h2 id="game"><span class="es">Juego: ¿es esta asignación un modelo?</span><span class="en">Game: is this assignment a model?</span></h2>
+<p><span class="es">Una asignación es un modelo si satisface <b>todas</b> las cláusulas. Marca features para construir una asignación (lo no marcado es falso) y observa qué cláusulas se violan. Luego juega: pulsa 🎲 para recibir una asignación aleatoria y adivina si es válida antes de mirar.</span><span class="en">An assignment is a model if it satisfies <b>every</b> clause. Tick features to build an assignment (anything unticked is false) and see which clauses are violated. Then play: press 🎲 to get a random assignment and guess whether it is valid before looking.</span></p>
+<div class="step-viz" id="game-box">
+  <div data-o="boxes" style="display:flex;flex-wrap:wrap;gap:6px 16px"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <button class="btn" data-a="rand">🎲 <span class="es">Asignación aleatoria</span><span class="en">Random assignment</span></button>
+    <button class="btn ok" data-a="yes">✔ <span class="es">Es válida</span><span class="en">It is valid</span></button>
+    <button class="btn" data-a="no">✖ <span class="es">No es válida</span><span class="en">It is not valid</span></button>
+    <span data-o="score" style="align-self:center;color:var(--mute)"></span>
+  </div>
+  <div data-o="verdict" style="font-weight:700;min-height:1.6em"></div>
+  <div class="two" style="align-items:start">
+    <ol data-o="clauses" style="font:.84rem/1.6 var(--mono);margin:0"></ol>
+    <div data-o="reasons" style="font-size:.92rem"></div>
+  </div>
+</div>
+<script>
+(function () {
+  const SRC = `features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            TowBar
+            Navigation
+            Autopilot
+constraints
+    Electric => !TowBar
+    Autopilot => Navigation & Electric
+`;
+  const an = new UVL.Analyzer(UVL.load(SRC));
+  const names = an.names, cls = an.cnf.clauses, why = an.cnf.origin;
+  const box = document.getElementById('game-box'), o = (k) => box.querySelector(`[data-o=${k}]`);
+  const L = () => document.documentElement.dataset.lang === 'es';
+  const sel = new Set(['Car', 'Engine', 'Petrol']);
+  let hidden = false, score = [0, 0];
+  o('boxes').innerHTML = names.map((n) => `<label style="cursor:pointer;font-family:var(--mono)"><input type="checkbox" data-n="${n}"> ${n}</label>`).join('');
+  const inputs = [...o('boxes').querySelectorAll('input')];
+  inputs.forEach((i) => (i.onchange = () => { i.checked ? sel.add(i.dataset.n) : sel.delete(i.dataset.n); hidden = false; draw(); }));
+  const lit = (l) => (l < 0 ? '¬' : '') + names[Math.abs(l) - 1];
+  function draw() {
+    inputs.forEach((i) => (i.checked = sel.has(i.dataset.n)));
+    const res = an.check([...sel]);
+    if (hidden) {
+      o('verdict').innerHTML = `<span style="color:var(--gold)">${L() ? '¿Válida o no? Decide con los botones.' : 'Valid or not? Decide with the buttons.'}</span>`;
+      o('clauses').innerHTML = cls.map((c) => `<li>${c.map(lit).join(' ∨ ')}</li>`).join('');
+      o('reasons').innerHTML = '';
+      return;
+    }
+    o('verdict').innerHTML = res.ok ? `<span style="color:var(--green)">✔ ${L() ? 'Es un modelo: todas las cláusulas se cumplen.' : 'It is a model: every clause holds.'}</span>`
+      : `<span style="color:var(--red)">✖ ${L() ? 'No es un modelo' : 'Not a model'}</span>`;
+    o('clauses').innerHTML = cls.map((c, i) => {
+      const ok = c.some((l) => (l > 0) === sel.has(names[Math.abs(l) - 1]));
+      return `<li style="color:${ok ? 'var(--mute)' : 'var(--red)'};font-weight:${ok ? 400 : 800}" title="${LearnUVL.esc(why[i])}">${c.map(lit).join(' ∨ ')} ${ok ? '' : '←'}</li>`;
+    }).join('');
+    o('reasons').innerHTML = res.ok ? '' : `<b>${L() ? 'Reglas violadas:' : 'Violated rules:'}</b><ul style="margin:.3em 0;padding-left:1.2em">${res.reasons.map((r) => `<li>${LearnUVL.esc(r)}</li>`).join('')}</ul>`;
+    o('score').textContent = score[1] ? `${L() ? 'Aciertos' : 'Score'}: ${score[0]} / ${score[1]}` : '';
+  }
+  box.querySelector('[data-a=rand]').onclick = () => {
+    sel.clear();
+    // half the time draw a valid one, otherwise a random assignment with the root set
+    if (Math.random() < 0.5) an.sample(1)[0].forEach((n) => sel.add(n));
+    else names.forEach((n, i) => { if (i === 0 || Math.random() < 0.45) sel.add(n); });
+    hidden = true; draw();
+  };
+  const guess = (g) => { if (!hidden) return; const ok = an.check([...sel]).ok; score[1]++; if (ok === g) score[0]++; hidden = false; draw(); o('verdict').innerHTML = (ok === g ? (L() ? '🎉 ¡Bien! ' : '🎉 Right! ') : (L() ? '😅 No. ' : '😅 No. ')) + o('verdict').innerHTML; };
+  box.querySelector('[data-a=yes]').onclick = () => guess(true);
+  box.querySelector('[data-a=no]').onclick = () => guess(false);
+  document.addEventListener('langchange', draw);
+  draw();
+})();
+</script>
+<div class="tip"><p><span class="es">Estrategia de experto: no evalúes la fórmula entera. Recorre las cláusulas y busca una sola que tenga <b>todos</b> sus literales falsos; basta una para descartar la asignación. Es exactamente lo que hacen los solvers con la <b>propagación unitaria</b>: cuando una cláusula tiene todos sus literales falsos salvo uno, ese último está forzado.</span><span class="en">Expert strategy: do not evaluate the whole formula. Scan the clauses looking for a single one whose literals are <b>all</b> false; one is enough to reject the assignment. It is exactly what solvers do with <b>unit propagation</b>: when a clause has all its literals false except one, that last one is forced.</span></p></div>
+
+<h2 id="sat-vs-sharpsat"><span class="es">SAT frente a #SAT</span><span class="en">SAT versus #SAT</span></h2>
+<p><span class="es">Con el modelo en CNF podemos plantear dos preguntas muy distintas:</span><span class="en">With the model in CNF we can ask two very different questions:</span></p>
+<table>
+<tr><th></th><th>SAT</th><th>#SAT</th></tr>
+<tr><td><span class="es">Pregunta</span><span class="en">Question</span></td><td><span class="es">¿Existe al menos una asignación que satisfaga Φ?</span><span class="en">Is there at least one assignment satisfying Φ?</span></td><td><span class="es">¿Cuántas asignaciones satisfacen Φ?</span><span class="en">How many assignments satisfy Φ?</span></td></tr>
+<tr><td><span class="es">Respuesta</span><span class="en">Answer</span></td><td><span class="es">Sí (con un testigo: una configuración) o no</span><span class="en">Yes (with a witness: one configuration) or no</span></td><td><span class="es">Un número, potencialmente gigantesco (10<sup>1534</sup>)</span><span class="en">A number, potentially huge (10<sup>1534</sup>)</span></td></tr>
+<tr><td><span class="es">Complejidad</span><span class="en">Complexity</span></td><td><span class="es">NP-completo (Cook, 1971)</span><span class="en">NP-complete (Cook, 1971)</span></td><td><span class="es">#P-completo (Valiant, 1979)</span><span class="en">#P-complete (Valiant, 1979)</span></td></tr>
+<tr><td><span class="es">Herramientas</span><span class="en">Tools</span></td><td>MiniSat, Glucose, CaDiCaL, Kissat, Sat4j</td><td>sharpSAT, d4, c2d, Dsharp, countless</td></tr>
+<tr><td><span class="es">Uso en modelos de características</span><span class="en">Use in feature models</span></td><td><span class="es">¿Modelo vacío? ¿Feature muerta? ¿Es válida esta configuración parcial? (lección 08)</span><span class="en">Void model? Dead feature? Is this partial configuration valid? (lesson 08)</span></td><td><span class="es">Número de productos, commonality, muestreo uniforme, métricas de variabilidad (lección 11)</span><span class="en">Number of products, commonality, uniform sampling, variability metrics (lesson 11)</span></td></tr>
+</table>
+<p><span class="es">#SAT es mucho más difícil que SAT. Un solver SAT puede parar en cuanto encuentra una solución; un contador tiene que dar cuenta de <em>todas</em>, sin enumerarlas una a una (serían demasiadas). Un dato que lo ilustra: decidir si una 2-CNF es satisfacible se hace en tiempo lineal, pero <b>contar</b> los modelos de una 2-CNF ya es #P-completo. Aun así, los modelos de características reales tienen mucha estructura (árboles, componentes independientes) y los contadores modernos la explotan: <b>descomposición en componentes</b> (si dos partes de la fórmula no comparten variables, sus recuentos se multiplican), <b>caché</b> de subfórmulas ya contadas y <b>compilación de conocimiento</b> a d-DNNF, donde contar es lineal en el tamaño del circuito.</span><span class="en">#SAT is much harder than SAT. A SAT solver can stop as soon as it finds a solution; a counter has to account for <em>all</em> of them, without enumerating them one by one (there would be too many). A fact that illustrates it: deciding whether a 2-CNF is satisfiable takes linear time, but <b>counting</b> the models of a 2-CNF is already #P-complete. Even so, real feature models have a lot of structure (trees, independent components) and modern counters exploit it: <b>component decomposition</b> (if two parts of the formula share no variables, their counts multiply), <b>caching</b> of already-counted subformulas and <b>knowledge compilation</b> into d-DNNF, where counting is linear in the size of the circuit.</span></p>
+<div class="note"><p><span class="es">El contador de este curso (<code>countCNF</code> en <code>uvl.js</code>) es un DPLL exhaustivo con propagación unitaria, descomposición en componentes y caché de componentes: la misma familia de ideas que sharpSAT, a escala didáctica. countless va un paso más allá: compila a d-DNNF una vez y después cuenta, condiciona y muestrea sobre el circuito. Lo verás en la lección 11.</span><span class="en">This course's counter (<code>countCNF</code> in <code>uvl.js</code>) is an exhaustive DPLL with unit propagation, component decomposition and component caching: the same family of ideas as sharpSAT, at teaching scale. countless goes a step further: it compiles to d-DNNF once and then counts, conditions and samples on the circuit. You will see it in lesson 11.</span></p></div>
+<div class="flow"><span>UVL</span><b>→</b><span><span class="es">fórmula Φ</span><span class="en">formula Φ</span></span><b>→</b><span>CNF (Tseitin ↔)</span><b>→</b><span>DIMACS</span><b>→</b><span>SAT: <span class="es">¿existe?</span><span class="en">exists?</span> · #SAT: <span class="es">¿cuántas?</span><span class="en">how many?</span></span></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Quieres saber si la feature <code>Autopilot</code> está muerta. ¿Qué pregunta le haces a un solver SAT?</span><span class="en">You want to know whether the feature <code>Autopilot</code> is dead. Which question do you ask a SAT solver?</span></p>
+<ol><li><span class="es">¿Es satisfacible Φ?</span><span class="en">Is Φ satisfiable?</span></li><li><span class="es">¿Es satisfacible Φ ∧ Autopilot? Si no lo es, está muerta.</span><span class="en">Is Φ ∧ Autopilot satisfiable? If not, it is dead.</span></li><li><span class="es">¿Es satisfacible Φ ∧ ¬Autopilot? Si no lo es, está muerta.</span><span class="en">Is Φ ∧ ¬Autopilot satisfiable? If not, it is dead.</span></li></ol>
+<p class="why"><span class="es">Muerta = no aparece en ninguna configuración válida = no hay modelo con Autopilot verdadero. La opción 3 detecta features <b>core</b> (las que no pueden faltar). Lección 08.</span><span class="en">Dead = it appears in no valid configuration = there is no model with Autopilot true. Option 3 detects <b>core</b> features (those that cannot be absent). Lesson 08.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Qué línea DIMACS codifica <code>Camera =&gt; HD</code> si Camera es la variable 5 y HD la 4?</span><span class="en">Which DIMACS line encodes <code>Camera =&gt; HD</code> if Camera is variable 5 and HD is variable 4?</span></p>
+<ol><li><code>5 4 0</code></li><li><code>5 -4 0</code></li><li><code>-5 4 0</code></li><li><code>-5 -4 0</code></li></ol>
+<p class="why"><span class="es">Camera → HD ≡ ¬Camera ∨ HD → <code>-5 4 0</code>. La opción 4 sería «no ambas a la vez» (excludes).</span><span class="en">Camera → HD ≡ ¬Camera ∨ HD → <code>-5 4 0</code>. Option 4 would be “not both together” (excludes).</span></p>
+</div>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Shop","Catalog","Payment","Card","PayPal","Search"],"root":"Shop","groups":{"Shop":"mandatory","Payment":"or"},"implies":[["Search","Catalog"]],"count":6}'>
+<h4><span class="es">1 · De las fórmulas al modelo</span><span class="en">1 · From formulas to the model</span></h4>
+<p><span class="es">Escribe el modelo UVL cuya traducción es exactamente esta conjunción: Shop; Catalog → Shop; Payment → Shop; Search → Shop; Shop → Catalog; Shop → Payment; Card → Payment; PayPal → Payment; Payment → (Card ∨ PayPal); Search → Catalog.</span><span class="en">Write the UVL model whose translation is exactly this conjunction: Shop; Catalog → Shop; Payment → Shop; Search → Shop; Shop → Catalog; Shop → Payment; Card → Payment; PayPal → Payment; Payment → (Card ∨ PayPal); Search → Catalog.</span></p>
+<script type="text/uvl" data-lab data-tabs="logic,diagram,all">
+features
+    Shop
+</script>
+<p class="hint"><span class="es">Shop es la raíz. Catalog y Payment son obligatorias (hay «Shop → hijo»); Search es opcional (solo «hijo → Shop»). Bajo Payment, un grupo <code>or</code>. La última fórmula no es del árbol: es una restricción cross-tree. Compara tu pestaña Lógica con la lista.</span><span class="en">Shop is the root. Catalog and Payment are mandatory (there is “Shop → child”); Search is optional (only “child → Shop”). Under Payment, an <code>or</code> group. The last formula is not from the tree: it is a cross-tree constraint. Compare your Logic tab with the list.</span></p>
+<script type="text/plain" class="solution">
+features
+    Shop
+        mandatory
+            Catalog
+            Payment
+                or
+                    Card
+                    PayPal
+        optional
+            Search
+
+constraints
+    Search => Catalog
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["App","Log","File","Cloud"],"root":"App","groups":{"Log":"alternative"},"valid":[["App"],["App","Log","File"],["App","Log","Cloud"]],"invalid":[["App","Log"],["App","Log","File","Cloud"]],"count":3}'>
+<h4><span class="es">2 · De DIMACS a UVL</span><span class="en">2 · From DIMACS to UVL</span></h4>
+<p><span class="es">Reconstruye el modelo UVL que generó esta CNF:</span><span class="en">Reconstruct the UVL model that produced this CNF:</span></p>
+<pre class="code">
+c 1 App
+c 2 Log
+c 3 File
+c 4 Cloud
+p cnf 4 6
+1 0
+-2 1 0
+-3 2 0
+-4 2 0
+-2 3 4 0
+-3 -4 0
+</pre>
+<script type="text/uvl" data-lab data-tabs="cnf,diagram,all">
+features
+    App
+</script>
+<p class="hint"><span class="es"><code>1 0</code>: App es la raíz. <code>-2 1 0</code> sin <code>-1 2 0</code>: Log es opcional. <code>-2 3 4 0</code> y <code>-3 -4 0</code>: bajo Log hay un grupo con «al menos uno» y «no ambos»… Compara tu pestaña CNF con la del enunciado.</span><span class="en"><code>1 0</code>: App is the root. <code>-2 1 0</code> without <code>-1 2 0</code>: Log is optional. <code>-2 3 4 0</code> and <code>-3 -4 0</code>: under Log there is a group with “at least one” and “not both”… Compare your CNF tab with the one in the task.</span></p>
+<script type="text/plain" class="solution">
+features
+    App
+        optional
+            Log
+                alternative
+                    File
+                    Cloud
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["R","A","B","C"],"valid":[["R"],["R","A"],["R","B"],["R","A","B","C"],["R","C"]],"invalid":[["R","A","B"]],"count":7}'>
+<h4><span class="es">3 · Una cláusula, una restricción</span><span class="en">3 · One clause, one constraint</span></h4>
+<p><span class="es">Añade una única restricción cross-tree cuya CNF sea exactamente la cláusula ¬A ∨ ¬B ∨ C. Debe quedar prohibida solo la combinación «A y B sin C»: 7 configuraciones.</span><span class="en">Add a single cross-tree constraint whose CNF is exactly the clause ¬A ∨ ¬B ∨ C. Only the combination “A and B without C” must be forbidden: 7 configurations.</span></p>
+<script type="text/uvl" data-lab data-tabs="cnf,all">
+features
+    R
+        optional
+            A
+            B
+            C
+</script>
+<p class="hint"><span class="es">¬A ∨ ¬B ∨ C ≡ ¬(A ∧ B) ∨ C ≡ (A ∧ B) → C. En UVL: <code>A &amp; B =&gt; C</code>.</span><span class="en">¬A ∨ ¬B ∨ C ≡ ¬(A ∧ B) ∨ C ≡ (A ∧ B) → C. In UVL: <code>A &amp; B =&gt; C</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    R
+        optional
+            A
+            B
+            C
+
+constraints
+    A & B => C
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Kit","X","Y","Z"],"groups":{"Kit":"[2..3]"},"levels":["Boolean.group-cardinality"],"invalid":[["Kit","X"],["Kit","Y"],["Kit","Z"]],"count":4}'>
+<h4><span class="es">4 · Cardinalidad a cláusulas</span><span class="en">4 · Cardinality to clauses</span></h4>
+<p><span class="es">Modela un <code>Kit</code> (raíz) que debe contener al menos 2 de sus 3 piezas <code>X</code>, <code>Y</code>, <code>Z</code>, usando una cardinalidad de grupo. Después mira la pestaña CNF: ¿cuántas cláusulas «al menos 2» genera el motor y por qué son parejas? (C(3, 3−2+1) = 3.)</span><span class="en">Model a <code>Kit</code> (root) that must contain at least 2 of its 3 parts <code>X</code>, <code>Y</code>, <code>Z</code>, using a group cardinality. Then look at the CNF tab: how many “at least 2” clauses does the engine produce and why are they pairs? (C(3, 3−2+1) = 3.)</span></p>
+<script type="text/uvl" data-lab data-tabs="cnf,all">
+features
+    Kit
+        optional
+            X
+            Y
+            Z
+</script>
+<p class="hint"><span class="es">Sustituye <code>optional</code> por <code>[2..3]</code>. Configuraciones: las 3 parejas + las tres piezas = 4.</span><span class="en">Replace <code>optional</code> with <code>[2..3]</code>. Configurations: the 3 pairs + all three parts = 4.</span></p>
+<script type="text/plain" class="solution">
+features
+    Kit
+        [2..3]
+            X
+            Y
+            Z
+</script>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<table>
+<tr><th><span class="es">Idea</span><span class="en">Idea</span></th><th><span class="es">En una línea</span><span class="en">In one line</span></th></tr>
+<tr><td><span class="es">Semántica</span><span class="en">Semantics</span></td><td><span class="es">configuraciones válidas = modelos de Φ = ∧ de las reglas del árbol y las restricciones.</span><span class="en">valid configurations = models of Φ = ∧ of the tree rules and the constraints.</span></td></tr>
+<tr><td><span class="es">Reglas</span><span class="en">Rules</span></td><td><span class="es">raíz; hijo → padre; mandatory: padre → hijo; or: padre → ∨ hijos; alternative: or + ¬(ci ∧ cj); [n..m]: al menos n / como mucho m.</span><span class="en">root; child → parent; mandatory: parent → child; or: parent → ∨ children; alternative: or + ¬(ci ∧ cj); [n..m]: at least n / at most m.</span></td></tr>
+<tr><td>CNF</td><td><span class="es">∧ de cláusulas (∨ de literales). Conversión: quitar → ↔, NNF, distribuir (¡exponencial!).</span><span class="en">∧ of clauses (∨ of literals). Conversion: remove → ↔, NNF, distribute (exponential!).</span></td></tr>
+<tr><td>Tseitin</td><td><span class="es">Una auxiliar por subfórmula; lineal. Para contar: definiciones con ↔ (auxiliares determinadas).</span><span class="en">One auxiliary per subformula; linear. For counting: definitions with ↔ (determined auxiliaries).</span></td></tr>
+<tr><td>DIMACS</td><td><code>c</code> <span class="es">comentarios</span><span class="en">comments</span>, <code>p cnf V C</code>, <span class="es">cláusulas terminadas en</span><span class="en">clauses ending in</span> <code>0</code>.</td></tr>
+<tr><td>SAT / #SAT</td><td><span class="es">¿existe? (NP-completo) / ¿cuántas? (#P-completo).</span><span class="en">does one exist? (NP-complete) / how many? (#P-complete).</span></td></tr>
+</table>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿Por qué no se puede simplemente quitar la regla «hijo → padre» de los hijos de un grupo <code>or</code>?</span><span class="en">Why can't the “child → parent” rule simply be dropped for the children of an <code>or</code> group?</span></p>
+<ol><li><span class="es">Porque entonces un hijo podría estar seleccionado sin su padre, y aparecerían configuraciones inválidas.</span><span class="en">Because then a child could be selected without its parent, and invalid configurations would appear.</span></li><li><span class="es">Porque el grupo <code>or</code> ya la incluye en «padre → ∨ hijos».</span><span class="en">Because the <code>or</code> group already includes it in “parent → ∨ children”.</span></li><li><span class="es">Por eficiencia del solver; lógicamente da igual.</span><span class="en">For solver efficiency; logically it makes no difference.</span></li></ol>
+<p class="why"><span class="es">«Padre → ∨ hijos» solo dice qué pasa cuando el padre está. Si el padre falta, nada impediría a un hijo estar presente salvo la regla «hijo → padre».</span><span class="en">“Parent → ∨ children” only says what happens when the parent is present. If the parent is absent, nothing would stop a child from being present except the “child → parent” rule.</span></p>
+</div>
+</main>
+</body>
+</html>

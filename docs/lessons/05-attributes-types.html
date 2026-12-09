@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05 · Attributes, types and cardinalities — learnUVL</title>
+<meta name="description" content="UVL attributes (numbers, strings, vectors, nested attributes), attached constraints, typed features, feature cardinalities (clones) and arithmetic constraints with sum, avg, len, floor and ceil.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+</head>
+<body data-page="lesson" data-lesson="05-attributes-types">
+<main>
+<div class="kicker">Lección 05 · Lesson 05</div>
+<h1><span class="es">Atributos, tipos y cardinalidades</span><span class="en">Attributes, types and cardinalities</span></h1>
+<p class="lead"><span class="es">Hasta ahora cada feature era un interruptor: dentro o fuera. Los productos reales tienen más información: precio, peso, consumo, un identificador para trazabilidad, un número de núcleos, un nombre de host… En esta lección aprenderás a colgar <b>atributos</b> de las features, a declarar <b>features tipadas</b> y <b>clonables</b>, y a escribir <b>restricciones aritméticas</b> como <code>sum(price) &lt;= 1000</code>.</span><span class="en">So far every feature was a switch: in or out. Real products carry more information: price, weight, power draw, an identifier for traceability, a number of cores, a host name… In this lesson you will learn to hang <b>attributes</b> on features, to declare <b>typed</b> and <b>cloneable</b> features, and to write <b>arithmetic constraints</b> such as <code>sum(price) &lt;= 1000</code>.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Escribir atributos <code>{clave valor, …}</code> con números, cadenas, booleanos, vectores y atributos anidados.</span><span class="en">Write attributes <code>{key value, …}</code> with numbers, strings, Booleans, vectors and nested attributes.</span></li>
+<li><span class="es">Usar atributos-bandera como <code>abstract</code> y adjuntar restricciones a una feature con <code>constraint</code> / <code>constraints</code>.</span><span class="en">Use flag attributes such as <code>abstract</code> and attach constraints to a feature with <code>constraint</code> / <code>constraints</code>.</span></li>
+<li><span class="es">Escribir restricciones aritméticas con comparaciones, operadores y funciones de agregación (<code>sum</code>, <code>avg</code>, <code>len</code>, <code>floor</code>, <code>ceil</code>).</span><span class="en">Write arithmetic constraints with comparisons, operators and aggregate functions (<code>sum</code>, <code>avg</code>, <code>len</code>, <code>floor</code>, <code>ceil</code>).</span></li>
+<li><span class="es">Declarar features tipadas (<code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code>) y features con cardinalidad (clones).</span><span class="en">Declare typed features (<code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code>) and features with cardinality (clones).</span></li>
+<li><span class="es">Qué hace exactamente el motor didáctico de este curso con cada construcción, y dónde están sus límites.</span><span class="en">What exactly the teaching engine of this course does with each construct, and where its limits are.</span></li>
+</ul></div>
+
+<h2 id="attributes"><span class="es">Atributos: metadatos pegados a una feature</span><span class="en">Attributes: metadata attached to a feature</span></h2>
+<p><span class="es">Un <b>atributo</b> es un par <i>clave–valor</i> asociado a una feature. Se escribe entre llaves, justo después del nombre de la feature y en la misma línea; varios atributos se separan con comas:</span><span class="en">An <b>attribute</b> is a <i>key–value</i> pair associated with a feature. It is written between braces, right after the feature name and on the same line; several attributes are separated by commas:</span></p>
+<pre class="code uvl">
+features
+    Laptop {abstract, description 'Configurable laptop', id 'FM-0001'}
+        mandatory
+            Battery {capacity 56, weight 0.31, removable false}
+        optional
+            Keyboard {layouts ['es', 'en', 'de'], backlight {levels 3, colour 'white'}}
+</pre>
+<p><span class="es">Lee la primera línea en voz alta: «la feature <code>Laptop</code> es abstracta, tiene la descripción <i>Configurable laptop</i> y el identificador <i>FM-0001</i>». La gramática oficial dice que un atributo es una <b>clave</b> seguida <b>opcionalmente</b> de un <b>valor</b>, y que la lista va entre <code>{</code> y <code>}</code> separada por comas.</span><span class="en">Read the first line out loud: “the feature <code>Laptop</code> is abstract, has the description <i>Configurable laptop</i> and the identifier <i>FM-0001</i>”. The official grammar says an attribute is a <b>key</b> optionally followed by a <b>value</b>, and the list goes between <code>{</code> and <code>}</code>, separated by commas.</span></p>
+<div class="note"><p><span class="es">Un punto clave: <b>los atributos no cambian, por sí solos, el conjunto de configuraciones válidas</b>. Añadir <code>{price 300}</code> a una feature no la hace ni más ni menos seleccionable. Los atributos solo influyen en la semántica cuando una <b>restricción</b> los usa (por ejemplo <code>sum(price) &lt;= 1000</code>), o cuando son atributos con significado especial como <code>abstract</code> (que tampoco cambia el recuento, pero sí cómo se interpreta la feature).</span><span class="en">A key point: <b>attributes do not, on their own, change the set of valid configurations</b>. Adding <code>{price 300}</code> to a feature makes it neither more nor less selectable. Attributes only affect semantics when a <b>constraint</b> uses them (for example <code>sum(price) &lt;= 1000</code>), or when they are attributes with a special meaning such as <code>abstract</code> (which does not change the count either, but does change how the feature is interpreted).</span></p></div>
+<p><span class="es">Compruébalo: el siguiente modelo tiene atributos por todas partes y, aun así, su recuento es el mismo que sin ellos. Borra todas las llaves y mira que el número no se mueve.</span><span class="en">Check it: the next model has attributes everywhere and, still, its count is the same as without them. Delete all the braces and see that the number does not move.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-title-es="Atributos que no cambian el recuento" data-title-en="Attributes that do not change the count">
+features
+    Laptop {abstract, description 'Configurable laptop', id 'FM-0001'}
+        mandatory
+            Battery {capacity 56, weight 0.31, removable false}
+            Screen {abstract}
+                alternative
+                    FHD {inches 14, price 0}
+                    OLED {inches 14, price 210}
+        optional
+            Keyboard {layouts ['es', 'en', 'de'], backlight {levels 3, colour 'white'}}
+            Webcam {resolution '1080p', price 35}
+</script>
+
+<h2 id="values"><span class="es">Tipos de valor</span><span class="en">Value kinds</span></h2>
+<p><span class="es">Según la gramática oficial de UVL, el valor de un atributo puede ser de seis clases:</span><span class="en">According to the official UVL grammar, an attribute value can be of six kinds:</span></p>
+<table>
+<tr><th><span class="es">Clase</span><span class="en">Kind</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th><th><span class="es">Comentario</span><span class="en">Notes</span></th></tr>
+<tr><td><span class="es">Entero</span><span class="en">Integer</span></td><td><code>{cores 8}</code>, <code>{offset -2}</code></td><td><span class="es">Se admiten negativos.</span><span class="en">Negatives are allowed.</span></td></tr>
+<tr><td><span class="es">Real</span><span class="en">Float</span></td><td><code>{weight 1.35}</code></td><td><span class="es">Punto decimal, nunca coma (la coma separa atributos).</span><span class="en">Decimal point, never a comma (the comma separates attributes).</span></td></tr>
+<tr><td><span class="es">Cadena</span><span class="en">String</span></td><td><code>{description 'Dark theme'}</code></td><td><span class="es">Entre <b>comillas simples</b>. Las dobles comillas son para <em>nombres</em> de features.</span><span class="en">In <b>single quotes</b>. Double quotes are for feature <em>names</em>.</span></td></tr>
+<tr><td><span class="es">Booleano</span><span class="en">Boolean</span></td><td><code>{removable false}</code></td><td><code>true</code> / <code>false</code></td></tr>
+<tr><td><span class="es">Vector</span><span class="en">Vector</span></td><td><code>{ports [1, 2, 4]}</code>, <code>{tags ['ml', 'gpu']}</code></td><td><span class="es">Lista entre corchetes de valores separados por comas (pueden ser de cualquier clase).</span><span class="en">Bracketed, comma-separated list of values (of any kind).</span></td></tr>
+<tr><td><span class="es">Atributos anidados</span><span class="en">Nested attributes</span></td><td><code>{size {w 30, h 21}}</code></td><td><span class="es">Un valor que es a su vez una lista <code>{…}</code> de atributos.</span><span class="en">A value that is itself a <code>{…}</code> list of attributes.</span></td></tr>
+</table>
+<p><span class="es">Y existe una séptima forma, la más corta: una clave <b>sin valor</b>. Es un <b>atributo-bandera</b> (<i>flag</i>). El caso más importante es <code>abstract</code>, que marca una feature que solo sirve para agrupar y no corresponde a ningún artefacto de implementación (lo viste en la lección 03). Por convención, una clave sin valor se entiende como «verdadera»: <code>{abstract}</code> equivale a <code>{abstract true}</code>.</span><span class="en">And there is a seventh form, the shortest: a key <b>without a value</b>. It is a <b>flag attribute</b>. The most important case is <code>abstract</code>, which marks a feature that only groups others and does not correspond to any implementation artefact (you saw it in lesson 03). By convention a key without a value is read as “true”: <code>{abstract}</code> is equivalent to <code>{abstract true}</code>.</span></p>
+<pre class="code uvl">
+features
+    Printer {abstract}
+        mandatory
+            Engine {abstract, description 'Printing technology', since '2.0'}
+                alternative
+                    Laser {ppm 40, duplex true, toner ['black']}
+                    Inkjet {ppm 18, duplex false, inks ['cyan', 'magenta', 'yellow', 'black']}
+        optional
+            Tray {capacity 250, size {w 21.0, h 29.7, unit 'cm'}}
+</pre>
+<div class="warn"><p><span class="es"><b>Error típico:</b> escribir <code>{description "Dark theme"}</code> con comillas dobles. En UVL las comillas dobles delimitan <em>nombres</em> (identificadores con espacios o símbolos, como <code>"Extra large"</code>), no cadenas. Los valores de texto van <b>siempre</b> con comillas simples. Otro clásico: <code>{weight 1,35}</code>: la coma separa atributos, así que el parser ve <code>weight 1</code> y luego un atributo llamado <code>35</code>, que no es un nombre válido.</span><span class="en"><b>Common mistake:</b> writing <code>{description "Dark theme"}</code> with double quotes. In UVL double quotes delimit <em>names</em> (identifiers with spaces or symbols, such as <code>"Extra large"</code>), not strings. Text values <b>always</b> use single quotes. Another classic: <code>{weight 1,35}</code>: the comma separates attributes, so the parser sees <code>weight 1</code> and then an attribute called <code>35</code>, which is not a valid name.</span></p></div>
+<p><span class="es">Este laboratorio tiene un error a propósito. Encuéntralo, corrígelo y verás aparecer el diagrama:</span><span class="en">This lab has a deliberate error. Find it, fix it and the diagram will appear:</span></p>
+<div data-expect-error>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-title-es="Encuentra el error" data-title-en="Find the error">
+features
+    Theme {abstract}
+        alternative
+            Light {description 'Default theme'}
+            Dark {description "Easier on the eyes", contrast 1.5}
+</script>
+</div>
+<div class="tip"><p><span class="es">Solución: cambia <code>"Easier on the eyes"</code> por <code>'Easier on the eyes'</code>. El mensaje de error apunta a la línea y la columna exactas: acostúmbrate a leerlo, los parsers oficiales hacen lo mismo.</span><span class="en">Solution: change <code>"Easier on the eyes"</code> to <code>'Easier on the eyes'</code>. The error message points to the exact line and column: get used to reading it, the official parsers do the same.</span></p></div>
+
+<h2 id="uses"><span class="es">Usos habituales de los atributos</span><span class="en">Common uses of attributes</span></h2>
+<p><span class="es">UVL no fija ninguna lista cerrada de claves (salvo las que tienen significado especial, como <code>abstract</code>, <code>constraint</code> y <code>constraints</code>). Cada organización decide su vocabulario. Estos son los usos que verás una y otra vez en modelos reales:</span><span class="en">UVL does not prescribe a closed list of keys (apart from those with a special meaning, such as <code>abstract</code>, <code>constraint</code> and <code>constraints</code>). Each organisation decides its own vocabulary. These are the uses you will see again and again in real models:</span></p>
+<table>
+<tr><th><span class="es">Uso</span><span class="en">Use</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th><th><span class="es">Para qué sirve</span><span class="en">What for</span></th></tr>
+<tr><td><span class="es">Coste / precio</span><span class="en">Cost / price</span></td><td><code>{price 349.90}</code></td><td><span class="es">Presupuestos, configuradores comerciales, optimización.</span><span class="en">Budgets, sales configurators, optimisation.</span></td></tr>
+<tr><td><span class="es">Recursos</span><span class="en">Resources</span></td><td><code>{weight 1.2, power 15, memory 512}</code></td><td><span class="es">Límites físicos o de recursos (peso, consumo, RAM, tamaño de binario).</span><span class="en">Physical or resource limits (weight, power, RAM, binary size).</span></td></tr>
+<tr><td><span class="es">Documentación</span><span class="en">Documentation</span></td><td><code>{description 'Enables TLS 1.3'}</code></td><td><span class="es">Ayuda contextual en configuradores; documentación generada.</span><span class="en">Contextual help in configurators; generated documentation.</span></td></tr>
+<tr><td><span class="es">Enlaces</span><span class="en">Links</span></td><td><code>{doc 'https://wiki.example.org/tls'}</code></td><td><span class="es">Llevar al usuario a la página de diseño o al ticket.</span><span class="en">Send the user to the design page or the ticket.</span></td></tr>
+<tr><td><span class="es">Trazabilidad</span><span class="en">Traceability</span></td><td><code>{id 'REQ-1432', owner 'net-team'}</code></td><td><span class="es">Relacionar la feature con requisitos, tests, módulos de código o responsables.</span><span class="en">Relate the feature to requirements, tests, code modules or owners.</span></td></tr>
+<tr><td><span class="es">Ciclo de vida</span><span class="en">Lifecycle</span></td><td><code>{since '3.2', deprecated true}</code></td><td><span class="es">Versionado de la línea de producto; avisos de obsolescencia.</span><span class="en">Product-line versioning; deprecation warnings.</span></td></tr>
+<tr><td><span class="es">Marcas semánticas</span><span class="en">Semantic flags</span></td><td><code>{abstract}</code></td><td><span class="es">Feature de agrupación sin artefacto asociado.</span><span class="en">Grouping feature with no associated artefact.</span></td></tr>
+<tr><td><span class="es">Restricciones adjuntas</span><span class="en">Attached constraints</span></td><td><code>{constraint GPU =&gt; Large}</code></td><td><span class="es">Escribir una restricción junto a la feature a la que se refiere (siguiente sección).</span><span class="en">Write a constraint next to the feature it concerns (next section).</span></td></tr>
+</table>
+<div class="pro"><p><span class="es"><b>Consejo de modelado:</b> pon en atributos lo que <em>describe</em> una feature y en restricciones lo que <em>limita</em> las combinaciones. Un precio es un atributo; «el total no puede pasar de 1000 €» es una restricción. Mantener esta separación permite cambiar la política (el presupuesto) sin tocar el catálogo (los precios), y viceversa.</span><span class="en"><b>Modelling tip:</b> put in attributes what <em>describes</em> a feature and in constraints what <em>restricts</em> combinations. A price is an attribute; “the total cannot exceed €1000” is a constraint. Keeping this separation lets you change the policy (the budget) without touching the catalogue (the prices), and vice versa.</span></p></div>
+
+<h2 id="attached"><span class="es">Restricciones adjuntas a una feature</span><span class="en">Constraints attached to a feature</span></h2>
+<p><span class="es">La gramática oficial reserva dos claves de atributo para escribir restricciones dentro de las llaves de una feature: <code>constraint</code> (una sola) y <code>constraints</code> (una lista entre corchetes, separada por comas):</span><span class="en">The official grammar reserves two attribute keys for writing constraints inside a feature's braces: <code>constraint</code> (a single one) and <code>constraints</code> (a bracketed, comma-separated list):</span></p>
+<pre class="code uvl">
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            GPU {constraint GPU =&gt; Large}
+            Backup {constraints [Backup =&gt; !Small, Backup =&gt; Monitoring]}
+            Monitoring
+</pre>
+<p><span class="es">¿Para qué sirve, si ya tenemos la sección <code>constraints</code>? Para la <b>localidad</b>: en un modelo de 2.000 features, la regla que afecta a <code>GPU</code> está escrita justo al lado de <code>GPU</code>. Al revisar un cambio, al borrar la feature o al moverla a un submodelo, la restricción viaja con ella.</span><span class="en">What is it for, if we already have the <code>constraints</code> section? <b>Locality</b>: in a 2,000-feature model, the rule that affects <code>GPU</code> is written right next to <code>GPU</code>. When reviewing a change, deleting the feature or moving it to a submodel, the constraint travels with it.</span></p>
+<div class="warn"><p><span class="es"><b>Escribe la implicación completa.</b> Lo más portable es que la restricción adjunta sea una fórmula completa e independiente, como <code>GPU =&gt; Large</code>, y no solo <code>Large</code>. El motor de este curso (y la lectura más literal de la gramática) trata una restricción adjunta como una restricción más del modelo, <em>global</em>: <code>GPU {constraint Large}</code> obligaría a elegir <code>Large</code> siempre, haya GPU o no. Si escribes la implicación completa, el significado es el mismo para cualquier herramienta.</span><span class="en"><b>Write the full implication.</b> The most portable choice is for the attached constraint to be a complete, self-contained formula such as <code>GPU =&gt; Large</code>, not just <code>Large</code>. This course's engine (and the most literal reading of the grammar) treats an attached constraint as just another <em>global</em> constraint of the model: <code>GPU {constraint Large}</code> would force <code>Large</code> always, GPU or not. If you write the full implication, the meaning is the same for every tool.</span></p></div>
+<script type="text/uvl" data-lab data-tabs="diagram,all,analysis" data-title-es="Restricciones adjuntas" data-title-en="Attached constraints">
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            GPU {constraint GPU => Large}
+            Backup {constraints [Backup => !Small, Backup => Monitoring]}
+            Monitoring
+</script>
+<div class="tip"><p><span class="es">Prueba: cambia <code>{constraint GPU =&gt; Large}</code> por <code>{constraint Large}</code> y observa que <code>Small</code> y <code>Medium</code> se vuelven muertas (pestaña Análisis). Es exactamente el efecto descrito arriba.</span><span class="en">Try it: change <code>{constraint GPU =&gt; Large}</code> to <code>{constraint Large}</code> and watch <code>Small</code> and <code>Medium</code> become dead (Analysis tab). That is exactly the effect described above.</span></p></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cuál de estas líneas es un atributo de texto <b>correcto</b>?</span><span class="en">Which of these lines is a <b>correct</b> text attribute?</span></p>
+<ol><li><code>Dark {label "Dark mode"}</code></li><li><code>Dark {label 'Dark mode'}</code></li><li><code>Dark {label: 'Dark mode'}</code></li><li><code>Dark {label = 'Dark mode'}</code></li></ol>
+<p class="why"><span class="es">Los valores de texto van entre comillas simples y la clave va seguida del valor, separada solo por espacio: ni dos puntos ni signo igual. Las comillas dobles se reservan para nombres de features.</span><span class="en">Text values go in single quotes and the key is followed by the value, separated only by a space: no colon, no equals sign. Double quotes are reserved for feature names.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Añades <code>{price 99}</code> a una feature opcional de un modelo con 40 configuraciones, sin tocar nada más. ¿Cuántas configuraciones tiene ahora?</span><span class="en">You add <code>{price 99}</code> to an optional feature of a model with 40 configurations, without touching anything else. How many configurations does it have now?</span></p>
+<ol><li>20</li><li>80</li><li>40</li><li><span class="es">Depende del precio</span><span class="en">It depends on the price</span></li></ol>
+<p class="why"><span class="es">Un atributo es información descriptiva. Solo cambia el recuento cuando una restricción lo usa (por ejemplo, un presupuesto con <code>sum(price)</code>).</span><span class="en">An attribute is descriptive information. It only changes the count when a constraint uses it (for example a budget with <code>sum(price)</code>).</span></p>
+</div>
+
+<h2 id="arithmetic"><span class="es">Restricciones aritméticas</span><span class="en">Arithmetic constraints</span></h2>
+<p><span class="es">En la lección 04 las restricciones eran fórmulas booleanas sobre features. El nivel <b>Arithmetic</b> de UVL añade <b>ecuaciones</b>: comparaciones entre expresiones numéricas. Una ecuación es verdadera o falsa, así que se puede combinar con <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code> y <code>!</code> como cualquier otra restricción.</span><span class="en">In lesson 04 constraints were Boolean formulas over features. UVL's <b>Arithmetic</b> level adds <b>equations</b>: comparisons between numeric expressions. An equation is true or false, so it can be combined with <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code> and <code>!</code> like any other constraint.</span></p>
+<table>
+<tr><th><span class="es">Elemento</span><span class="en">Element</span></th><th><span class="es">Sintaxis</span><span class="en">Syntax</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th></tr>
+<tr><td><span class="es">Comparación</span><span class="en">Comparison</span></td><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td><code>Battery.capacity &gt;= 50</code></td></tr>
+<tr><td><span class="es">Aritmética</span><span class="en">Arithmetic</span></td><td><code>+</code> <code>-</code> <code>*</code> <code>/</code> <span class="es">y paréntesis</span><span class="en">and parentheses</span></td><td><code>Tray.capacity * 2 &lt; 600</code></td></tr>
+<tr><td><span class="es">Referencia a atributo</span><span class="en">Attribute reference</span></td><td><code>Feature.attr</code></td><td><code>i7.cores &gt; 4</code></td></tr>
+<tr><td><span class="es">Suma</span><span class="en">Sum</span></td><td><code>sum(attr)</code>, <code>sum(Feature, attr)</code></td><td><code>sum(price) &lt;= 1000</code></td></tr>
+<tr><td><span class="es">Media</span><span class="en">Average</span></td><td><code>avg(attr)</code>, <code>avg(Feature, attr)</code></td><td><code>avg(Sensors, accuracy) &gt; 0.9</code></td></tr>
+<tr><td><span class="es">Longitud de cadena</span><span class="en">String length</span></td><td><code>len(ref)</code></td><td><code>len(App.label) &lt;= 12</code></td></tr>
+<tr><td><span class="es">Redondeo</span><span class="en">Rounding</span></td><td><code>floor(ref)</code>, <code>ceil(ref)</code></td><td><code>floor(Screen.inches) == 14</code></td></tr>
+</table>
+<p><span class="es">Algunas precisiones que conviene tener claras:</span><span class="en">A few details worth getting right:</span></p>
+<ul>
+<li><span class="es"><b>Precedencia.</b> Los operadores aritméticos ligan más fuerte que las comparaciones, y las comparaciones más fuerte que los conectivos lógicos. Así, <code>GPU =&gt; sum(price) &lt;= 1500</code> se lee <code>GPU =&gt; (sum(price) &lt;= 1500)</code>, y <code>a + b * 2</code> se lee <code>a + (b * 2)</code>. Ante la duda, pon paréntesis: son gratis.</span><span class="en"><b>Precedence.</b> Arithmetic operators bind tighter than comparisons, and comparisons tighter than logical connectives. So <code>GPU =&gt; sum(price) &lt;= 1500</code> reads <code>GPU =&gt; (sum(price) &lt;= 1500)</code>, and <code>a + b * 2</code> reads <code>a + (b * 2)</code>. When in doubt, add parentheses: they are free.</span></li>
+<li><span class="es"><b><code>sum(attr)</code></b> suma el atributo <code>attr</code> de todas las features <b>seleccionadas</b> que lo tienen. Las features sin ese atributo no aportan nada. Es la forma natural de expresar presupuestos, pesos máximos o consumos totales.</span><span class="en"><b><code>sum(attr)</code></b> adds up the attribute <code>attr</code> of every <b>selected</b> feature that has it. Features without that attribute contribute nothing. It is the natural way to express budgets, maximum weights or total power draw.</span></li>
+<li><span class="es"><b><code>sum(Feature, attr)</code></b> restringe la suma al <b>subárbol</b> de <code>Feature</code>: «lo que cuesta la parte de almacenamiento». <code>avg</code> funciona igual pero divide por el número de features seleccionadas que tienen el atributo.</span><span class="en"><b><code>sum(Feature, attr)</code></b> restricts the sum to the <b>subtree</b> of <code>Feature</code>: “what the storage part costs”. <code>avg</code> works the same way but divides by the number of selected features that have the attribute.</span></li>
+<li><span class="es"><b><code>len</code>, <code>floor</code> y <code>ceil</code></b> reciben, según la gramática oficial, una <b>referencia</b> (a un atributo o a una feature tipada), no una expresión arbitraria.</span><span class="en"><b><code>len</code>, <code>floor</code> and <code>ceil</code></b> take, according to the official grammar, a <b>reference</b> (to an attribute or to a typed feature), not an arbitrary expression.</span></li>
+<li><span class="es"><b>No existe</b> una sintaxis de rango tipo <code>100 &lt;= x &lt;= 200</code>: escríbelo como <code>x &gt;= 100 &amp; x &lt;= 200</code>.</span><span class="en">There is <b>no</b> range syntax like <code>100 &lt;= x &lt;= 200</code>: write it as <code>x &gt;= 100 &amp; x &lt;= 200</code>.</span></li>
+</ul>
+<pre class="code uvl">
+constraints
+    sum(price) &lt;= 1000                    // total budget
+    sum(Storage, price) &lt; 300             // budget of one subtree
+    avg(Sensors, accuracy) &gt;= 0.9         // average quality
+    GPU =&gt; sum(power) &lt;= 180              // conditional limit
+    Battery.capacity * 2 &gt;= Screen.power  // relation between two attributes
+    floor(Screen.inches) == 14            // rounding a Real attribute
+    len(App.label) &lt;= 12                  // string length (Type.string-constraints)
+</pre>
+<div class="warn"><p><span class="es"><b>Cuidado con <code>Feature.attr</code> «suelto».</b> <code>i7.cores &gt; 4</code> compara un valor <em>constante</em> del catálogo: es verdadero o falso independientemente de que elijas <code>i7</code>. Lo que casi siempre quieres decir es «si eliges i7, entonces…»: escribe <code>i7 =&gt; i7.cores &gt; 4</code>, o usa una agregación (<code>sum</code>, <code>avg</code>) que solo cuente lo seleccionado. Distintas herramientas pueden dar distinto valor a un atributo de una feature no seleccionada; la implicación evita la ambigüedad.</span><span class="en"><b>Beware of a “bare” <code>Feature.attr</code>.</b> <code>i7.cores &gt; 4</code> compares a <em>constant</em> catalogue value: it is true or false whether or not you pick <code>i7</code>. What you almost always mean is “if you choose i7, then…”: write <code>i7 =&gt; i7.cores &gt; 4</code>, or use an aggregate (<code>sum</code>, <code>avg</code>) that only counts what is selected. Different tools may give different values to an attribute of an unselected feature; the implication avoids the ambiguity.</span></p></div>
+
+<h2 id="laptop-lab"><span class="es">Laboratorio: un configurador de portátiles con presupuesto</span><span class="en">Lab: a laptop configurator with a budget</span></h2>
+<p><span class="es">Este es el ejemplo canónico. Cada componente tiene un precio y la última restricción fija el presupuesto. Sin ella hay 120 configuraciones (3 CPU × 3 RAM × 2 pantallas × 8 combinaciones de extras, menos las 24 con GPU y 8 GB). Con <code>sum(price) &lt;= 1200</code> quedan menos. Cambia el número y observa el contador; activa la pestaña Análisis para ver qué features se vuelven muertas con presupuestos bajos.</span><span class="en">This is the canonical example. Every component has a price and the last constraint sets the budget. Without it there are 120 configurations (3 CPUs × 3 RAM × 2 screens × 8 combinations of extras, minus the 24 with GPU and 8 GB). With <code>sum(price) &lt;= 1200</code> fewer remain. Change the number and watch the counter; open the Analysis tab to see which features become dead with low budgets.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="440" data-pct data-title-es="Portátil con presupuesto" data-title-en="Laptop with a budget">
+namespace Laptop
+
+features
+    Laptop {abstract, doc 'https://example.org/laptop', owner 'hw-team'}
+        mandatory
+            CPU {abstract}
+                alternative
+                    i5 {price 220, cores 4}
+                    i7 {price 340, cores 8}
+                    i9 {price 560, cores 16}
+            RAM {abstract}
+                alternative
+                    GB8 {price 40}
+                    GB16 {price 85}
+                    GB32 {price 170}
+            Screen {abstract}
+                alternative
+                    FHD {price 0}
+                    OLED {price 210}
+        optional
+            GPU {price 450}
+            "Extra SSD" {price 120}
+            Touch {price 90}
+
+constraints
+    GPU => GB16 | GB32
+    sum(price) <= 1200
+</script>
+<div class="tip"><p><span class="es">Experimentos sugeridos: (1) baja el presupuesto a <code>500</code> y busca en el análisis qué features han muerto; (2) añade <code>GPU =&gt; i9.cores &gt;= 16</code> y comprueba que no cambia nada (es una constante verdadera); (3) cámbiala por <code>GPU =&gt; i9</code>; (4) añade <code>sum(CPU, price) &lt; 500</code> para vetar el i9.</span><span class="en">Suggested experiments: (1) lower the budget to <code>500</code> and look in the analysis for the features that died; (2) add <code>GPU =&gt; i9.cores &gt;= 16</code> and check that nothing changes (it is a constant true); (3) change it to <code>GPU =&gt; i9</code>; (4) add <code>sum(CPU, price) &lt; 500</code> to veto the i9.</span></p></div>
+
+<p><span class="es">Para ver la relación completa entre presupuesto y número de configuraciones, mueve el control. Cada barra es el recuento exacto calculado por el motor (el mismo modelo, cambiando solo la cifra del presupuesto):</span><span class="en">To see the full relationship between budget and number of configurations, move the slider. Each bar is the exact count computed by the engine (the same model, changing only the budget figure):</span></p>
+<div class="step-viz" id="budget">
+  <input type="range" min="200" max="2400" step="50" value="1200" style="width:100%" aria-label="budget">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <div><code>sum(price) &lt;= <b data-o="b" style="color:var(--gold)">1200</b></code> → <b data-o="c" style="font:800 1.6rem var(--mono);color:var(--acc2)">101</b> <span class="es">configuraciones</span><span class="en">configurations</span></div>
+    <div data-o="cheap" style="color:var(--mute);font-size:.92rem"></div>
+  </div>
+  <div data-o="chart" style="display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px"></div>
+  <div data-o="dead" style="color:var(--mute);font-size:.9rem;margin-top:6px"></div>
+</div>
+<script>
+(function () {
+  const BASE = `features
+    Laptop {abstract}
+        mandatory
+            CPU {abstract}
+                alternative
+                    i5 {price 220, cores 4}
+                    i7 {price 340, cores 8}
+                    i9 {price 560, cores 16}
+            RAM {abstract}
+                alternative
+                    GB8 {price 40}
+                    GB16 {price 85}
+                    GB32 {price 170}
+            Screen {abstract}
+                alternative
+                    FHD {price 0}
+                    OLED {price 210}
+        optional
+            GPU {price 450}
+            "Extra SSD" {price 120}
+            Touch {price 90}
+constraints
+    GPU => GB16 | GB32
+    sum(price) <= BUDGET
+`;
+  const box = document.getElementById('budget'), r = box.querySelector('input');
+  const out = (k) => box.querySelector(`[data-o=${k}]`);
+  const cache = new Map();
+  function analyse(b) {
+    if (!cache.has(b)) {
+      const an = new UVL.Analyzer(UVL.load(BASE.replace('BUDGET', b)));
+      const rep = an.report();
+      cache.set(b, { n: Number(rep.total), dead: rep.dead });
+    }
+    return cache.get(b);
+  }
+  const budgets = []; for (let b = 200; b <= 2400; b += 50) budgets.push(b);
+  const max = 120;
+  function draw() {
+    const cur = +r.value, es = document.documentElement.dataset.lang === 'es';
+    const res = analyse(cur);
+    out('b').textContent = cur; out('c').textContent = res.n;
+    out('chart').innerHTML = budgets.map((b) => {
+      const n = analyse(b).n;
+      return `<div title="${b}: ${n}" style="flex:1;height:${Math.max(2, 120 * n / max)}px;background:${b === cur ? 'var(--gold)' : 'var(--acc)'};opacity:${b <= cur ? 1 : .35};border-radius:2px 2px 0 0"></div>`;
+    }).join('');
+    out('cheap').textContent = es ? 'Configuración más barata posible: i5 + 8 GB + FHD = 260' : 'Cheapest possible configuration: i5 + 8 GB + FHD = 260';
+    out('dead').textContent = res.n === 0 ? (es ? 'Modelo vacío: ningún portátil cabe en el presupuesto.' : 'Void model: no laptop fits the budget.')
+      : (es ? 'Features muertas con este presupuesto: ' : 'Dead features with this budget: ') + (res.dead.length ? res.dead.join(', ') : (es ? 'ninguna' : 'none'));
+  }
+  r.oninput = draw; document.addEventListener('langchange', draw); draw();
+})();
+</script>
+<p><span class="es">Fíjate en tres fenómenos que reaparecerán en el análisis automatizado (lección 08): con presupuestos muy bajos el modelo es <b>vacío</b> (ninguna configuración); con presupuestos intermedios hay features <b>muertas</b> (el i9 deja de ser alcanzable por debajo de 600); y a partir de cierta cifra la restricción es <b>redundante</b>: ya no elimina nada y el recuento se estanca en 120.</span><span class="en">Notice three phenomena that will reappear in automated analysis (lesson 08): with very low budgets the model is <b>void</b> (no configuration); with intermediate budgets some features are <b>dead</b> (the i9 becomes unreachable below 600); and above a certain figure the constraint is <b>redundant</b>: it no longer removes anything and the count plateaus at 120.</span></p>
+
+<h2 id="cloud-lab"><span class="es">Laboratorio: máquinas virtuales en la nube</span><span class="en">Lab: cloud virtual machines</span></h2>
+<p><span class="es">Segundo escenario, con más funciones: una VM tiene un tamaño, extras con precio mensual y consumo de vCPU, y una zona de almacenamiento con su propio sublímite. Usa <code>sum(Feature, attr)</code> para restringir solo un subárbol y <code>avg</code> para exigir un nivel medio de disponibilidad.</span><span class="en">A second scenario, with more functions: a VM has a size, extras with a monthly price and vCPU usage, and a storage area with its own sub-limit. It uses <code>sum(Feature, attr)</code> to restrict just one subtree and <code>avg</code> to require an average availability level.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,analysis" data-height="420" data-title-es="VM en la nube" data-title-en="Cloud VM">
+features
+    VM {abstract}
+        mandatory
+            Size {abstract}
+                alternative
+                    Small {price 20, vcpu 2}
+                    Medium {price 45, vcpu 4}
+                    Large {price 90, vcpu 8}
+            Storage {abstract}
+                or
+                    HDD {price 5, availability 0.99}
+                    SSD {price 15, availability 0.999}
+                    Replicated {price 30, availability 0.9999}
+        optional
+            Backup {price 10}
+            Monitoring {price 8, vcpu 1}
+            "Public IP" {price 4}
+
+constraints
+    sum(price) <= 110
+    sum(Storage, price) <= 35
+    avg(Storage, availability) >= 0.995
+    Monitoring => sum(vcpu) >= 5
+</script>
+<div class="note"><p><span class="es">Lee la última restricción despacio: «si hay monitorización, la suma de vCPU de lo seleccionado debe ser al menos 5». Como <code>Monitoring</code> aporta 1 vCPU, eso solo se cumple con <code>Medium</code> o <code>Large</code>. Comprueba en la pestaña Todas que nunca aparece <code>Small</code> junto a <code>Monitoring</code>.</span><span class="en">Read the last constraint slowly: “if there is monitoring, the vCPU sum of the selection must be at least 5”. Since <code>Monitoring</code> contributes 1 vCPU, this only holds with <code>Medium</code> or <code>Large</code>. Check in the All tab that <code>Small</code> never appears together with <code>Monitoring</code>.</span></p></div>
+<div class="tip"><p><span class="es">Sorpresa en la pestaña Análisis: <code>HDD</code> está <b>muerta</b>. Sola tiene disponibilidad 0,99; con SSD la media es 0,9945 y con Replicated 0,99495, ambas por debajo de 0,995; y las tres juntas cuestan 50, por encima del sublímite de 35. Las restricciones aritméticas producen features muertas difíciles de ver a ojo: ese es el valor del análisis automatizado.</span><span class="en">A surprise in the Analysis tab: <code>HDD</code> is <b>dead</b>. On its own it has availability 0.99; with SSD the average is 0.9945 and with Replicated 0.99495, both below 0.995; and all three together cost 50, above the sub-limit of 35. Arithmetic constraints produce dead features that are hard to spot by eye: that is the value of automated analysis.</span></p></div>
+
+<h2 id="engine"><span class="es">Qué hace el motor didáctico con la aritmética</span><span class="en">What the teaching engine does with arithmetic</span></h2>
+<p><span class="es">Contar configuraciones con restricciones aritméticas es mucho más difícil que con restricciones booleanas: ya no basta con una fórmula proposicional (lección 07). Las herramientas de producción usan solvers SMT, codificaciones con pseudo-booleanos o compiladores de conocimiento con aritmética. El motor de este curso hace algo más sencillo y transparente:</span><span class="en">Counting configurations with arithmetic constraints is much harder than with Boolean ones: a propositional formula is no longer enough (lesson 07). Production tools use SMT solvers, pseudo-Boolean encodings or knowledge compilers with arithmetic. This course's engine does something simpler and transparent:</span></p>
+<div class="flow"><span><span class="es">Parte booleana → CNF</span><span class="en">Boolean part → CNF</span></span><b>→</b><span><span class="es">enumerar configuraciones (≤ 200.000)</span><span class="en">enumerate configurations (≤ 200,000)</span></span><b>→</b><span><span class="es">evaluar cada ecuación</span><span class="en">evaluate every equation</span></span><b>→</b><span><span class="es">contar las que pasan</span><span class="en">count those that pass</span></span></div>
+<table>
+<tr><th><span class="es">Construcción</span><span class="en">Construct</span></th><th><span class="es">Tratamiento en este curso</span><span class="en">Treatment in this course</span></th></tr>
+<tr><td><span class="es">Restricciones que solo usan atributos (<code>price</code>, <code>Feature.attr</code>, <code>sum</code>, <code>avg</code>, <code>len</code> de un atributo…)</span><span class="en">Constraints that only use attributes (<code>price</code>, <code>Feature.attr</code>, <code>sum</code>, <code>avg</code>, <code>len</code> of an attribute…)</span></td><td><span class="es"><b>Se evalúan exactamente</b> enumerando las configuraciones booleanas, si hay como mucho 200.000. El recuento es exacto. El laboratorio muestra el aviso «evaluadas por enumeración».</span><span class="en"><b>Evaluated exactly</b> by enumerating the Boolean configurations, if there are at most 200,000. The count is exact. The lab shows the notice “evaluated by enumerating”.</span></td></tr>
+<tr><td><span class="es">Features tipadas (<code>Integer</code>, <code>Real</code>, <code>String</code>)</span><span class="en">Typed features (<code>Integer</code>, <code>Real</code>, <code>String</code>)</span></td><td><span class="es">Se cuentan como presentes/ausentes; sus <b>valores no se enumeran</b> (hay infinitos). El laboratorio lo avisa.</span><span class="en">Counted as present/absent; their <b>values are not enumerated</b> (there are infinitely many). The lab warns about it.</span></td></tr>
+<tr><td><span class="es">Cardinalidad de feature (clones)</span><span class="en">Feature cardinality (clones)</span></td><td><span class="es">Se abstrae a presente/ausente (abstracción booleana), con aviso.</span><span class="en">Abstracted to present/absent (Boolean abstraction), with a warning.</span></td></tr>
+<tr><td><span class="es">Restricciones sobre features importadas</span><span class="en">Constraints over imported features</span></td><td><span class="es">Se informan y se ignoran (los submodelos no se cargan; lección 06).</span><span class="en">Reported and ignored (submodels are not loaded; lesson 06).</span></td></tr>
+<tr><td><span class="es">Más de 200.000 configuraciones booleanas</span><span class="en">More than 200,000 Boolean configurations</span></td><td><span class="es">Las ecuaciones se ignoran con un aviso; el recuento es el de la parte booleana.</span><span class="en">Equations are ignored with a warning; the count is that of the Boolean part.</span></td></tr>
+</table>
+<div class="warn"><p><span class="es"><b>Límite importante.</b> No escribas en los laboratorios restricciones que comparen el <em>valor</em> de una feature tipada (por ejemplo <code>Cores &gt;= 4</code> con <code>Integer Cores</code>): el motor no razona sobre esos valores y su resultado no es fiable (puede llegar a declarar el modelo vacío). Ese tipo de restricción se razona con solvers SMT; en esta lección lo verás solo en bloques de código estáticos.</span><span class="en"><b>Important limit.</b> Do not write constraints in the labs that compare the <em>value</em> of a typed feature (for example <code>Cores &gt;= 4</code> with <code>Integer Cores</code>): the engine does not reason about those values and its result is not reliable (it may even declare the model void). That kind of constraint is reasoned about with SMT solvers; in this lesson you will see it only in static code blocks.</span></p></div>
+<p><span class="es">Este laboratorio aísla un detalle de semántica: <code>sum</code> solo cuenta lo seleccionado, mientras que <code>Feature.attr</code> es una constante. Las dos primeras restricciones parecen hermanas, pero no lo son. Comenta una y otra (con <code>//</code>) y compara los recuentos.</span><span class="en">This lab isolates a semantic detail: <code>sum</code> only counts what is selected, whereas <code>Feature.attr</code> is a constant. The first two constraints look like siblings but are not. Comment out one and then the other (with <code>//</code>) and compare the counts.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis" data-title-es="sum frente a Feature.attr" data-title-en="sum versus Feature.attr">
+features
+    Bike {abstract}
+        optional
+            Basket {weight 2}
+            Rack {weight 3}
+            Lights {weight 1}
+
+constraints
+    sum(weight) <= 4
+    // Rack.weight <= 2
+</script>
+<div class="tip"><p><span class="es">Con <code>sum(weight) &lt;= 4</code> hay 6 configuraciones (todas salvo las que juntan Basket y Rack). Si descomentas <code>Rack.weight &lt;= 2</code>, el modelo se vuelve <b>vacío</b>: 3 ≤ 2 es falso siempre, elijas lo que elijas. Si lo que querías era prohibir el portaequipajes, escribe <code>!Rack</code>; si querías un límite condicionado, <code>Rack =&gt; …</code>.</span><span class="en">With <code>sum(weight) &lt;= 4</code> there are 6 configurations (all except those combining Basket and Rack). If you uncomment <code>Rack.weight &lt;= 2</code>, the model becomes <b>void</b>: 3 ≤ 2 is always false, whatever you choose. If you wanted to forbid the rack, write <code>!Rack</code>; if you wanted a conditional limit, <code>Rack =&gt; …</code>.</span></p></div>
+
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">En el modelo de la bicicleta (Basket 2, Rack 3, Lights 1), ¿qué valor tiene <code>sum(weight)</code> en la configuración {Bike, Rack, Lights}?</span><span class="en">In the bike model (Basket 2, Rack 3, Lights 1), what is the value of <code>sum(weight)</code> in the configuration {Bike, Rack, Lights}?</span></p>
+<ol><li>4</li><li>6</li><li>3</li><li>0</li></ol>
+<p class="why"><span class="es">Solo suman las features seleccionadas que tienen el atributo: Rack (3) + Lights (1) = 4. <code>Bike</code> no tiene <code>weight</code> y <code>Basket</code> no está seleccionada.</span><span class="en">Only selected features that have the attribute add up: Rack (3) + Lights (1) = 4. <code>Bike</code> has no <code>weight</code> and <code>Basket</code> is not selected.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Quieres decir «si eliges el procesador i9, el total no puede superar 2000». ¿Qué restricción lo expresa?</span><span class="en">You want to say “if you choose the i9 processor, the total cannot exceed 2000”. Which constraint expresses it?</span></p>
+<ol><li><code>i9.price &lt;= 2000</code></li><li><code>sum(i9, price) &lt;= 2000</code></li><li><code>i9 =&gt; sum(price) &lt;= 2000</code></li><li><code>sum(price) &lt;= 2000 =&gt; i9</code></li></ol>
+<p class="why"><span class="es">La implicación condiciona el límite a la presencia de i9, y <code>sum(price)</code> suma el precio de toda la selección. La opción 1 compara una constante; la 2 solo suma el subárbol de i9 (que es la propia i9); la 4 dice lo contrario: «si cabe en 2000, entonces i9».</span><span class="en">The implication makes the limit conditional on i9 being present, and <code>sum(price)</code> adds the price of the whole selection. Option 1 compares a constant; option 2 only sums i9's subtree (i9 itself); option 4 says the opposite: “if it fits in 2000, then i9”.</span></p>
+</div>
+
+<h2 id="types"><span class="es">Features tipadas</span><span class="en">Typed features</span></h2>
+<p><span class="es">En el nivel <b>Type</b>, una feature puede llevar delante un tipo. Entonces la feature, además de estar o no estar, <b>tiene un valor</b> que elige quien configura:</span><span class="en">At the <b>Type</b> level a feature can be preceded by a type. Then the feature, besides being present or absent, <b>has a value</b> chosen by whoever configures:</span></p>
+<table>
+<tr><th><span class="es">Tipo</span><span class="en">Type</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th><th><span class="es">Valor</span><span class="en">Value</span></th></tr>
+<tr><td><code>Boolean</code></td><td><code>Boolean Wifi</code></td><td><span class="es">El de siempre: presente o ausente. Es el tipo <b>por defecto</b>; escribir <code>Wifi</code> es lo mismo.</span><span class="en">The usual one: present or absent. It is the <b>default</b> type; writing <code>Wifi</code> is the same.</span></td></tr>
+<tr><td><code>Integer</code></td><td><code>Integer Cores</code></td><td><span class="es">Un número entero (núcleos, réplicas, puerto…).</span><span class="en">An integer (cores, replicas, port…).</span></td></tr>
+<tr><td><code>Real</code></td><td><code>Real Weight</code></td><td><span class="es">Un número real (peso, frecuencia, umbral…).</span><span class="en">A real number (weight, frequency, threshold…).</span></td></tr>
+<tr><td><code>String</code></td><td><code>String Hostname</code></td><td><span class="es">Un texto (nombre de host, etiqueta, región…).</span><span class="en">A text (host name, label, region…).</span></td></tr>
+</table>
+<pre class="code uvl">
+features
+    Server
+        mandatory
+            Integer Cores {description 'Number of vCPUs'}
+            Real "Clock GHz"
+            String Hostname
+        optional
+            Integer Replicas
+            Boolean Encryption
+
+constraints
+    Cores &gt;= 2 &amp; Cores &lt;= 64
+    Replicas =&gt; Replicas &gt;= 3
+    "Clock GHz" * Cores &gt; 8
+    len(Hostname) &lt;= 63
+    Encryption =&gt; Cores &gt;= 4
+</pre>
+<p><span class="es">Observa que una feature tipada se usa <b>como número o cadena</b> dentro de las ecuaciones (<code>Cores &gt;= 2</code>) y que, al mismo tiempo, sigue siendo una feature con presencia (<code>Replicas =&gt; …</code>). Una feature tipada puede llevar atributos y estar dentro de cualquier grupo, como cualquier otra.</span><span class="en">Notice that a typed feature is used <b>as a number or string</b> inside equations (<code>Cores &gt;= 2</code>) and, at the same time, remains a feature with presence (<code>Replicas =&gt; …</code>). A typed feature can carry attributes and sit inside any group, like any other.</span></p>
+<div class="note"><p><span class="es"><b>¿Atributo o feature tipada?</b> Un atributo es un dato <em>fijo del catálogo</em> que decide quien modela (el i7 tiene 8 núcleos). Una feature tipada es una <em>decisión</em> de quien configura (¿cuántas réplicas quieres?). Si el valor lo elige el cliente, es una feature tipada; si viene dado, es un atributo.</span><span class="en"><b>Attribute or typed feature?</b> An attribute is a <em>fixed catalogue fact</em> decided by the modeller (the i7 has 8 cores). A typed feature is a <em>decision</em> made by whoever configures (how many replicas do you want?). If the customer chooses the value, it is a typed feature; if it is given, it is an attribute.</span></p></div>
+<p><span class="es">Con features tipadas, «contar configuraciones» deja de tener una respuesta finita en general: <code>Integer Cores</code> admite infinitos valores. Por eso el motor de este curso las cuenta solo como presentes o ausentes y lo avisa. Aquí tienes un modelo tipado <em>sin</em> restricciones sobre sus valores (lo que el motor sí trata correctamente):</span><span class="en">With typed features, “counting configurations” no longer has a finite answer in general: <code>Integer Cores</code> admits infinitely many values. That is why this course's engine counts them only as present or absent and warns about it. Here is a typed model <em>without</em> constraints on its values (which the engine does handle correctly):</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-title-es="Features tipadas (presencia)" data-title-en="Typed features (presence)">
+features
+    Server
+        mandatory
+            Integer Cores {description 'Number of vCPUs'}
+            Real "Clock GHz"
+            String Hostname
+        optional
+            Integer Replicas
+            Boolean Encryption
+</script>
+<div class="tip"><p><span class="es">El recuento es 4: <code>Replicas</code> y <code>Encryption</code> están o no están. Mira el aviso amarillo bajo el análisis: «its value is not enumerated, only its presence».</span><span class="en">The count is 4: <code>Replicas</code> and <code>Encryption</code> are present or not. Look at the yellow warning under the analysis: “its value is not enumerated, only its presence”.</span></p></div>
+
+<h2 id="clones"><span class="es">Cardinalidad de feature: clones</span><span class="en">Feature cardinality: clones</span></h2>
+<p><span class="es">A veces una feature no se elige una vez, sino <b>varias</b>: un clúster con varios servidores, cada uno con su propia configuración; un coche con varios asientos traseros; una planta con N sensores. La palabra clave <code>cardinality</code> tras el nombre indica cuántas <b>instancias</b> (clones) puede haber:</span><span class="en">Sometimes a feature is not chosen once but <b>several times</b>: a cluster with several servers, each with its own configuration; a car with several rear seats; a plant with N sensors. The keyword <code>cardinality</code> after the name says how many <b>instances</b> (clones) there can be:</span></p>
+<pre class="code uvl">
+features
+    Cluster
+        mandatory
+            Server cardinality [1..*]
+                mandatory
+                    OS
+                        alternative
+                            Linux
+                            Windows
+                optional
+                    GPU
+            LoadBalancer cardinality [2]
+        optional
+            Cache cardinality [0..3]
+</pre>
+<table>
+<tr><th><span class="es">Forma</span><span class="en">Form</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th></tr>
+<tr><td><code>cardinality [1..*]</code></td><td><span class="es">Al menos una instancia, sin máximo.</span><span class="en">At least one instance, no maximum.</span></td></tr>
+<tr><td><code>cardinality [2]</code></td><td><span class="es">Exactamente dos instancias.</span><span class="en">Exactly two instances.</span></td></tr>
+<tr><td><code>cardinality [0..3]</code></td><td><span class="es">Entre cero y tres instancias.</span><span class="en">Between zero and three instances.</span></td></tr>
+</table>
+<p><span class="es">Cada instancia tiene su <b>propio subárbol</b>: el servidor 1 puede ser Linux con GPU y el servidor 2 Windows sin GPU. Por eso los clones son tan expresivos como difíciles de analizar: el número de configuraciones depende del número de instancias, y con <code>*</code> el espacio es infinito. No confundas esta construcción con la <b>cardinalidad de grupo</b> <code>[n..m]</code> (lección 03): aquella dice cuántos <em>hijos distintos</em> se eligen; esta, cuántas <em>copias</em> de una misma feature.</span><span class="en">Each instance has its <b>own subtree</b>: server 1 can be Linux with a GPU and server 2 Windows without one. That is why clones are as expressive as they are hard to analyse: the number of configurations depends on the number of instances, and with <code>*</code> the space is infinite. Do not confuse this construct with the <b>group cardinality</b> <code>[n..m]</code> (lesson 03): that one says how many <em>distinct children</em> are chosen; this one, how many <em>copies</em> of the same feature.</span></p>
+<p><span class="es">El motor del curso aplica una <b>abstracción booleana</b>: trata <code>Server</code> como una feature normal (presente o ausente) y avisa. Así puedes seguir analizando el resto del modelo:</span><span class="en">The course engine applies a <b>Boolean abstraction</b>: it treats <code>Server</code> as an ordinary feature (present or absent) and warns about it. That way you can keep analysing the rest of the model:</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-title-es="Clones (abstracción booleana)" data-title-en="Clones (Boolean abstraction)">
+features
+    Cluster
+        mandatory
+            Server cardinality [1..*]
+                mandatory
+                    OS
+                        alternative
+                            Linux
+                            Windows
+                optional
+                    GPU
+            LoadBalancer cardinality [2]
+        optional
+            Cache cardinality [0..3]
+</script>
+<div class="pro"><p><span class="es"><b>Para herramientas:</b> una estrategia habitual para analizar clones con solvers booleanos es <b>desplegarlos</b> (<i>unrolling</i>): si el máximo es finito, <code>Cache cardinality [0..3]</code> se puede reescribir como tres features opcionales <code>Cache_1</code>, <code>Cache_2</code>, <code>Cache_3</code> con su subárbol copiado y restricciones de simetría. Es una de las «reducciones de nivel» que verás en la lección 06.</span><span class="en"><b>For tool builders:</b> a common strategy for analysing clones with Boolean solvers is to <b>unroll</b> them: if the maximum is finite, <code>Cache cardinality [0..3]</code> can be rewritten as three optional features <code>Cache_1</code>, <code>Cache_2</code>, <code>Cache_3</code> with their subtree copied and symmetry constraints. It is one of the “level reductions” you will see in lesson 06.</span></p></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">El cliente elige cuántas réplicas quiere de su base de datos (entre 1 y 9, un número). ¿Cómo lo modelarías mejor en UVL?</span><span class="en">The customer chooses how many replicas of their database they want (between 1 and 9, a number). How would you best model it in UVL?</span></p>
+<ol><li><code>Database {replicas 9}</code></li><li><code>Integer Replicas</code> <span class="es">con la restricción</span><span class="en">with the constraint</span> <code>Replicas &gt;= 1 &amp; Replicas &lt;= 9</code></li><li><code>Replicas {abstract}</code></li><li><span class="es">Un grupo</span><span class="en">A group</span> <code>[1..9]</code> <span class="es">con un hijo</span><span class="en">with one child</span></li></ol>
+<p class="why"><span class="es">El valor lo decide quien configura, así que es una feature tipada (<code>Integer</code>) acotada con una ecuación. Un atributo sería un dato fijo; un grupo <code>[1..9]</code> con un único hijo no tiene sentido (habría como mucho 1 hijo elegido). Si cada réplica tuviera su propia configuración, entonces sí convendría un clon: <code>Replica cardinality [1..9]</code>.</span><span class="en">The value is decided by whoever configures, so it is a typed feature (<code>Integer</code>) bounded by an equation. An attribute would be a fixed fact; a <code>[1..9]</code> group with a single child makes no sense (at most 1 child could be chosen). If each replica had its own configuration, then a clone would fit: <code>Replica cardinality [1..9]</code>.</span></p>
+</div>
+
+<h2 id="levels-preview"><span class="es">Qué nivel del lenguaje usa cada construcción</span><span class="en">Which language level each construct uses</span></h2>
+<p><span class="es">Todo lo de esta lección va más allá del núcleo booleano de UVL. Cada construcción pertenece a un <b>nivel del lenguaje</b> que el modelo puede declarar en su sección <code>include</code>. Lo estudiaremos a fondo en la lección 06; por ahora, quédate con esta tabla (según la documentación oficial de UVL):</span><span class="en">Everything in this lesson goes beyond UVL's Boolean core. Each construct belongs to a <b>language level</b> that the model can declare in its <code>include</code> section. We will study it in depth in lesson 06; for now, keep this table in mind (according to the official UVL documentation):</span></p>
+<table>
+<tr><th><span class="es">Construcción</span><span class="en">Construct</span></th><th><span class="es">Nivel</span><span class="en">Level</span></th></tr>
+<tr><td><span class="es">Atributos con valor, <code>abstract</code></span><span class="en">Valued attributes, <code>abstract</code></span></td><td><span class="es">Ninguno especial (permitidos en <code>Boolean</code>; solo importan si una restricción los usa)</span><span class="en">None in particular (allowed in <code>Boolean</code>; they only matter if a constraint uses them)</span></td></tr>
+<tr><td><span class="es">Cardinalidad de grupo <code>[n..m]</code></span><span class="en">Group cardinality <code>[n..m]</code></span></td><td><code>Boolean.group-cardinality</code></td></tr>
+<tr><td><span class="es">Ecuaciones <code>==</code>, <code>&lt;</code>, <code>+</code>, <code>*</code>…</span><span class="en">Equations <code>==</code>, <code>&lt;</code>, <code>+</code>, <code>*</code>…</span></td><td><code>Arithmetic</code></td></tr>
+<tr><td><code>sum</code>, <code>avg</code></td><td><code>Arithmetic.aggregate-function</code></td></tr>
+<tr><td><span class="es">Cardinalidad de feature (clones)</span><span class="en">Feature cardinality (clones)</span></td><td><code>Arithmetic.feature-cardinality</code></td></tr>
+<tr><td><code>Integer</code>, <code>Real</code>, <code>String</code></td><td><code>Type</code></td></tr>
+<tr><td><span class="es">Restricciones sobre cadenas (<code>len</code>, comparar textos)</span><span class="en">String constraints (<code>len</code>, comparing texts)</span></td><td><code>Type.string-constraints</code></td></tr>
+</table>
+<p><span class="es">La pestaña <b>Análisis</b> de cada laboratorio muestra la fila «Niveles usados». Vuelve al laboratorio del portátil y compruébalo: aparecerán <code>Arithmetic</code> y <code>Arithmetic.aggregate-function</code>.</span><span class="en">Every lab's <b>Analysis</b> tab shows the row “Levels used”. Go back to the laptop lab and check it: <code>Arithmetic</code> and <code>Arithmetic.aggregate-function</code> will appear.</span></p>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["VM","Small","Medium","Large","Backup","GPU","Public IP"],"attrs":{"Small.price":20,"Medium.price":45,"Large.price":90,"Backup.price":10,"GPU.price":120,"Public IP.price":4},"levels":["Arithmetic.aggregate-function"],"implies":[["GPU","Large"]],"count":11}'>
+<h4><span class="es">1 · Ponle precio a la nube</span><span class="en">1 · Put a price on the cloud</span></h4>
+<p><span class="es">Añade precios mensuales: <code>Small</code> 20, <code>Medium</code> 45, <code>Large</code> 90, <code>Backup</code> 10, <code>GPU</code> 120 y <code>"Public IP"</code> 4. Después escribe dos restricciones: la GPU solo está disponible en máquinas <code>Large</code>, y el total mensual no puede superar 100. Deberías obtener 11 configuraciones.</span><span class="en">Add monthly prices: <code>Small</code> 20, <code>Medium</code> 45, <code>Large</code> 90, <code>Backup</code> 10, <code>GPU</code> 120 and <code>"Public IP"</code> 4. Then write two constraints: the GPU is only available on <code>Large</code> machines, and the monthly total cannot exceed 100. You should get 11 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            Backup
+            GPU
+            "Public IP"
+</script>
+<p class="hint"><span class="es">Los atributos van entre llaves tras el nombre: <code>Small {price 20}</code>. Las restricciones: <code>GPU =&gt; Large</code> y <code>sum(price) &lt;= 100</code>. Fíjate después en el análisis: la GPU queda muerta, porque Large + GPU ya cuesta 210.</span><span class="en">Attributes go in braces after the name: <code>Small {price 20}</code>. The constraints: <code>GPU =&gt; Large</code> and <code>sum(price) &lt;= 100</code>. Then look at the analysis: the GPU is dead, because Large + GPU already costs 210.</span></p>
+<script type="text/plain" class="solution">
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small {price 20}
+                    Medium {price 45}
+                    Large {price 90}
+        optional
+            Backup {price 10}
+            GPU {price 120}
+            "Public IP" {price 4}
+
+constraints
+    GPU => Large
+    sum(price) <= 100
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["VM","Size","Small","Large","Cores","Hostname"],"levels":["Type"],"abstract":["Size"],"core":["Cores","Hostname"],"count":2}'>
+<h4><span class="es">2 · Features tipadas</span><span class="en">2 · Typed features</span></h4>
+<p><span class="es">Toda VM necesita un número de núcleos y un nombre de host que elige el cliente. Añade bajo <code>VM</code>, como obligatorias, una feature entera <code>Cores</code> y una feature de texto <code>Hostname</code>. Marca además <code>Size</code> como abstracta. Deberías tener 2 configuraciones (el motor no enumera los valores).</span><span class="en">Every VM needs a number of cores and a host name chosen by the customer. Add under <code>VM</code>, as mandatory, an integer feature <code>Cores</code> and a text feature <code>Hostname</code>. Also mark <code>Size</code> as abstract. You should have 2 configurations (the engine does not enumerate the values).</span></p>
+<script type="text/uvl" data-lab>
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Large
+</script>
+<p class="hint"><span class="es">El tipo va delante del nombre: <code>Integer Cores</code>, <code>String Hostname</code>. Ambas van en el mismo grupo <code>mandatory</code> que <code>Size</code>. La marca abstracta es un atributo-bandera: <code>Size {abstract}</code>.</span><span class="en">The type goes before the name: <code>Integer Cores</code>, <code>String Hostname</code>. Both go in the same <code>mandatory</code> group as <code>Size</code>. The abstract mark is a flag attribute: <code>Size {abstract}</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    VM
+        mandatory
+            Size {abstract}
+                alternative
+                    Small
+                    Large
+            Integer Cores
+            String Hostname
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["VM","Small","Medium","Large","GPU"],"maxConstraints":0,"implies":[["GPU","Large"]],"count":4}'>
+<h4><span class="es">3 · Restricción adjunta</span><span class="en">3 · Attached constraint</span></h4>
+<p><span class="es">Expresa «la GPU requiere el tamaño Large» <b>sin</b> sección <code>constraints</code>: usa un atributo <code>constraint</code> en la propia feature <code>GPU</code>, escribiendo la implicación completa. Resultado esperado: 4 configuraciones.</span><span class="en">Express “the GPU requires the Large size” <b>without</b> a <code>constraints</code> section: use a <code>constraint</code> attribute on the <code>GPU</code> feature itself, writing the full implication. Expected result: 4 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            GPU
+</script>
+<p class="hint"><span class="es"><code>GPU {constraint GPU =&gt; Large}</code>. Si escribes solo <code>{constraint Large}</code>, el motor lo trata como global y obtendrás 2 configuraciones, no 4.</span><span class="en"><code>GPU {constraint GPU =&gt; Large}</code>. If you write only <code>{constraint Large}</code>, the engine treats it as global and you will get 2 configurations, not 4.</span></p>
+<script type="text/plain" class="solution">
+features
+    VM
+        mandatory
+            Size
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            GPU {constraint GPU => Large}
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Backpack","Tent","Stove","Camera"],"attrs":{"Tent.weight":6,"Stove.weight":2,"Camera.weight":1},"levels":["Arithmetic.aggregate-function"],"never":[["Tent","Sleeping bag"]],"count":11}'>
+<h4><span class="es">4 · La mochila</span><span class="en">4 · The backpack</span></h4>
+<p><span class="es">Una mochila admite como máximo 8 kg. Pesos: <code>Tent</code> 6, <code>Stove</code> 2, <code>"Sleeping bag"</code> 3, <code>Camera</code> 1 (todas opcionales). Añade los pesos y la restricción de carga máxima. Deberías obtener 11 configuraciones, y la tienda y el saco nunca podrán ir juntos.</span><span class="en">A backpack holds at most 8 kg. Weights: <code>Tent</code> 6, <code>Stove</code> 2, <code>"Sleeping bag"</code> 3, <code>Camera</code> 1 (all optional). Add the weights and the maximum-load constraint. You should get 11 configurations, and the tent and the sleeping bag can never go together.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Backpack {abstract}
+        optional
+            Tent
+            Stove
+            "Sleeping bag"
+            Camera
+</script>
+<p class="hint"><span class="es">Una sola restricción: <code>sum(weight) &lt;= 8</code>. Las 16 combinaciones menos las 5 que pesan más de 8: las 4 que contienen Tent y Sleeping bag (9 kg o más) y Tent+Stove+Camera (9).</span><span class="en">A single constraint: <code>sum(weight) &lt;= 8</code>. The 16 combinations minus the 5 weighing more than 8: the 4 containing both Tent and Sleeping bag (9 kg or more) and Tent+Stove+Camera (9).</span></p>
+<script type="text/plain" class="solution">
+features
+    Backpack {abstract}
+        optional
+            Tent {weight 6}
+            Stove {weight 2}
+            "Sleeping bag" {weight 3}
+            Camera {weight 1}
+
+constraints
+    sum(weight) <= 8
+</script>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<pre class="code uvl">
+features
+    Root {abstract, id 'FM-1'}                 // flag + valued attributes
+        mandatory
+            Part {price 10, tags ['a', 'b'], dims {w 2, h 3}}
+            Integer Cores                         // typed feature (Type)
+            Node cardinality [1..*]               // clones (Arithmetic.feature-cardinality)
+        optional
+            Extra {price 5, constraint Extra =&gt; Part}   // attached constraint
+
+constraints
+    sum(price) &lt;= 100                           // aggregate (Arithmetic.aggregate-function)
+    Extra =&gt; Part.price * 2 &gt; 15                // equation (Arithmetic)
+    Cores &gt;= 2                                  // typed value (Type)
+</pre>
+<ul>
+<li><span class="es">Los atributos describen; solo restringen si una restricción los usa.</span><span class="en">Attributes describe; they only restrict when a constraint uses them.</span></li>
+<li><span class="es">Cadenas con comillas simples; nombres con comillas dobles.</span><span class="en">Strings in single quotes; names in double quotes.</span></li>
+<li><span class="es"><code>sum</code>/<code>avg</code> agregan sobre lo seleccionado; <code>Feature.attr</code> es una constante: condiciónala con <code>=&gt;</code>.</span><span class="en"><code>sum</code>/<code>avg</code> aggregate over the selection; <code>Feature.attr</code> is a constant: guard it with <code>=&gt;</code>.</span></li>
+<li><span class="es">Atributo = dato fijo del catálogo; feature tipada = valor elegido al configurar; clon = varias instancias con subárbol propio.</span><span class="en">Attribute = fixed catalogue fact; typed feature = value chosen when configuring; clone = several instances with their own subtree.</span></li>
+<li><span class="es">El motor del curso evalúa exactamente las ecuaciones sobre atributos (por enumeración) y abstrae tipos y clones a presencia.</span><span class="en">The course engine evaluates equations over attributes exactly (by enumeration) and abstracts types and clones to presence.</span></li>
+</ul>
+
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Cuál de estas construcciones <b>no</b> existe en la gramática oficial de UVL?</span><span class="en">Which of these constructs does <b>not</b> exist in the official UVL grammar?</span></p>
+<ol><li><code>Server cardinality [1..*]</code></li><li><code>{constraints [A =&gt; B, !C]}</code></li><li><code>avg(Sensors, accuracy) &gt; 0.9</code></li><li><code>100 &lt;= sum(price) &lt;= 500</code></li></ol>
+<p class="why"><span class="es">Una ecuación compara exactamente dos expresiones. Los rangos encadenados no existen: hay que escribir <code>sum(price) &gt;= 100 &amp; sum(price) &lt;= 500</code>.</span><span class="en">An equation compares exactly two expressions. Chained ranges do not exist: you must write <code>sum(price) &gt;= 100 &amp; sum(price) &lt;= 500</code>.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Qué diferencia hay entre <code>[1..3]</code> como grupo y <code>cardinality [1..3]</code> tras una feature?</span><span class="en">What is the difference between <code>[1..3]</code> as a group and <code>cardinality [1..3]</code> after a feature?</span></p>
+<ol><li><span class="es">Ninguna, son sinónimos.</span><span class="en">None, they are synonyms.</span></li><li><span class="es">El grupo elige entre 1 y 3 hijos distintos; la cardinalidad de feature crea entre 1 y 3 instancias de la misma feature.</span><span class="en">The group chooses between 1 and 3 distinct children; the feature cardinality creates between 1 and 3 instances of the same feature.</span></li><li><span class="es">La cardinalidad de feature solo vale para features <code>Integer</code>.</span><span class="en">Feature cardinality only applies to <code>Integer</code> features.</span></li></ol>
+<p class="why"><span class="es">Son conceptos distintos que comparten notación de intervalo: uno restringe cuántos hermanos se eligen y el otro cuántas copias (cada una con su subárbol) existen.</span><span class="en">They are different concepts sharing interval notation: one restricts how many siblings are chosen and the other how many copies (each with its own subtree) exist.</span></p>
+</div>
+</main>
+</body>
+</html>

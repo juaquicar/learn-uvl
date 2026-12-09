@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 · UVL syntax: features and groups — learnUVL</title>
+<meta name="description" content="The complete UVL syntax for the Boolean core: file structure, indentation, feature names, comments, group keywords, group cardinalities, abstract features and the most common syntax errors.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.two pre.code { margin:0; height:100%; font-size:.8rem; }
+.errgrid h4 { margin:1.6em 0 .3em; }
+.anat { font-family:var(--mono); font-size:.88rem; background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); padding:12px 16px; line-height:1.9; overflow-x:auto; white-space:pre; }
+.anat .s { display:inline-block; min-width:9.5em; color:var(--acc2); }
+.anat .c { color:var(--mute); }
+</style>
+</head>
+<body data-page="lesson" data-lesson="03-uvl-syntax">
+<main>
+<div class="kicker">Lección 03 · Lesson 03</div>
+<h1><span class="es">Sintaxis UVL: features y grupos</span><span class="en">UVL syntax: features and groups</span></h1>
+<p class="lead"><span class="es">UVL es un lenguaje pequeño y basado en la indentación, como Python o YAML. En esta lección recorremos todo el núcleo booleano: la estructura del fichero, las reglas de indentación, cómo se escriben los nombres, los comentarios, los grupos y sus cardinalidades, y los errores de sintaxis que te vas a encontrar (y cómo leerlos).</span><span class="en">UVL is a small, indentation-based language, like Python or YAML. In this lesson we cover the whole Boolean core: the file structure, the indentation rules, how names are written, comments, groups and their cardinalities, and the syntax errors you will meet (and how to read them).</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Las secciones de un fichero <code>.uvl</code> y su orden obligatorio.</span><span class="en">The sections of a <code>.uvl</code> file and their mandatory order.</span></li>
+<li><span class="es">Las reglas de indentación: una raíz, hijos siempre dentro de un grupo, sangría coherente.</span><span class="en">The indentation rules: one root, children always inside a group, consistent indentation.</span></li>
+<li><span class="es">Cuándo un nombre necesita comillas dobles y qué no puede contener.</span><span class="en">When a name needs double quotes and what it cannot contain.</span></li>
+<li><span class="es">Los grupos <code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code> y las cardinalidades <code>[n..m]</code>, <code>[n]</code>, <code>[n..*]</code>.</span><span class="en">The <code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code> groups and the <code>[n..m]</code>, <code>[n]</code>, <code>[n..*]</code> cardinalities.</span></li>
+<li><span class="es">Cómo marcar features abstractas y dónde van los atributos.</span><span class="en">How to mark abstract features and where attributes go.</span></li>
+<li><span class="es">A diagnosticar y corregir los errores de sintaxis más frecuentes.</span><span class="en">How to diagnose and fix the most frequent syntax errors.</span></li>
+<li><span class="es">Cómo se corresponde UVL con el formato XML de FeatureIDE.</span><span class="en">How UVL maps to the FeatureIDE XML format.</span></li>
+</ul></div>
+
+<h2 id="structure"><span class="es">Estructura de un fichero UVL</span><span class="en">Structure of a UVL file</span></h2>
+<p><span class="es">Un fichero <code>.uvl</code> tiene hasta cinco secciones, <b>todas opcionales</b> y siempre en este orden. Cada palabra clave de sección va sola en su línea, en la columna 0, y su contenido va indentado debajo (salvo <code>namespace</code>, que lleva el nombre en la misma línea):</span><span class="en">A <code>.uvl</code> file has up to five sections, <b>all optional</b> and always in this order. Each section keyword sits alone on its line, at column 0, and its content is indented below (except <code>namespace</code>, which takes the name on the same line):</span></p>
+<div class="anat"><span class="s">namespace Shop</span><span class="c">// 1 · <span class="es">nombre del modelo (para importarlo desde otros)</span><span class="en">model name (to import it from others)</span></span>
+
+<span class="s">include</span><span class="c">// 2 · <span class="es">niveles del lenguaje que usa el modelo (lección 06)</span><span class="en">language levels the model uses (lesson 06)</span></span>
+<span class="s">    Boolean.*</span>
+
+<span class="s">imports</span><span class="c">// 3 · <span class="es">submodelos de otros ficheros (lección 06)</span><span class="en">submodels from other files (lesson 06)</span></span>
+<span class="s">    Payment as pay</span>
+
+<span class="s">features</span><span class="c">// 4 · <span class="es">el árbol: exactamente una raíz</span><span class="en">the tree: exactly one root</span></span>
+<span class="s">    Shop</span>
+<span class="s">        …</span>
+
+<span class="s">constraints</span><span class="c">// 5 · <span class="es">una restricción por línea (lección 04)</span><span class="en">one constraint per line (lesson 04)</span></span>
+<span class="s">    …</span></div>
+
+<table>
+<tr><th><span class="es">Sección</span><span class="en">Section</span></th><th><span class="es">Contenido</span><span class="en">Content</span></th><th><span class="es">Dónde se estudia</span><span class="en">Covered in</span></th></tr>
+<tr><td><code>namespace</code></td><td><span class="es">Un nombre (puede llevar puntos: <code>namespace com.acme.Shop</code>).</span><span class="en">A name (may contain dots: <code>namespace com.acme.Shop</code>).</span></td><td><span class="es">aquí y en la 06</span><span class="en">here and in 06</span></td></tr>
+<tr><td><code>include</code></td><td><span class="es">Lista indentada de niveles: <code>Boolean</code>, <code>Arithmetic</code>, <code>Type</code> y sus subniveles.</span><span class="en">Indented list of levels: <code>Boolean</code>, <code>Arithmetic</code>, <code>Type</code> and their sublevels.</span></td><td><a href="06-language-levels.html">06</a></td></tr>
+<tr><td><code>imports</code></td><td><span class="es">Lista indentada de modelos importados, con alias opcional <code>as</code>.</span><span class="en">Indented list of imported models, with an optional <code>as</code> alias.</span></td><td><a href="06-language-levels.html">06</a></td></tr>
+<tr><td><code>features</code></td><td><span class="es">El árbol de features.</span><span class="en">The feature tree.</span></td><td><span class="es">esta lección</span><span class="en">this lesson</span></td></tr>
+<tr><td><code>constraints</code></td><td><span class="es">Restricciones cross-tree, una por línea.</span><span class="en">Cross-tree constraints, one per line.</span></td><td><a href="04-constraints.html">04</a></td></tr>
+</table>
+<p><span class="es">En la práctica casi todos los modelos tienen al menos <code>features</code>. Las líneas en blanco entre secciones (o dentro del árbol) se ignoran. Este modelo usa tres secciones:</span><span class="en">In practice almost every model has at least <code>features</code>. Blank lines between sections (or inside the tree) are ignored. This model uses three sections:</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="360">
+namespace Shop
+
+features
+    Shop {abstract}
+        mandatory
+            Catalogue
+            Payment
+                or
+                    Card
+                    PayPal
+                    "Bank transfer"
+        optional
+            Search
+            Wishlist
+
+constraints
+    Wishlist => Search
+</script>
+<div class="warn"><p><span class="es">El orden es estricto: un <code>constraints</code> antes de <code>features</code>, o un <code>namespace</code> después de <code>include</code>, es un error de sintaxis. Lo verás en la sección de errores.</span><span class="en">The order is strict: a <code>constraints</code> before <code>features</code>, or a <code>namespace</code> after <code>include</code>, is a syntax error. You will see it in the errors section.</span></p></div>
+
+<h2 id="indentation"><span class="es">Indentación: la estructura es la sangría</span><span class="en">Indentation: structure is indentation</span></h2>
+<p><span class="es">UVL no tiene llaves para el árbol: la jerarquía se expresa con la sangría. Las reglas son pocas pero estrictas:</span><span class="en">UVL has no braces for the tree: the hierarchy is expressed by indentation. The rules are few but strict:</span></p>
+<ol>
+<li><span class="es"><b>Exactamente una raíz.</b> Bajo <code>features</code> va una sola feature, un nivel más indentada.</span><span class="en"><b>Exactly one root.</b> Under <code>features</code> there is a single feature, one level deeper.</span></li>
+<li><span class="es"><b>Los hijos siempre van dentro de un grupo.</b> Una feature nunca tiene hijos directos: debajo de ella va una palabra clave de grupo (<code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code> o una cardinalidad <code>[n..m]</code>), y debajo de esta, más indentados, los hijos.</span><span class="en"><b>Children always live inside a group.</b> A feature never has direct children: below it comes a group keyword (<code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code> or a cardinality <code>[n..m]</code>), and below that, further indented, the children.</span></li>
+<li><span class="es"><b>Sangría coherente.</b> Se pueden usar tabuladores o espacios, pero hay que ser coherente: los hermanos van exactamente a la misma profundidad y al «volver» a un nivel anterior hay que caer exactamente en una columna ya usada.</span><span class="en"><b>Consistent indentation.</b> Tabs or spaces may be used, but consistently: siblings sit at exactly the same depth, and when “returning” to an outer level you must land exactly on a column already in use.</span></li>
+<li><span class="es"><b>Un grupo no puede estar vacío</b>: necesita al menos un hijo.</span><span class="en"><b>A group cannot be empty</b>: it needs at least one child.</span></li>
+</ol>
+<p><span class="es">Por tanto, las líneas alternan: feature, grupo, feature, grupo… La convención más extendida (y la que usan las herramientas al exportar) es 4 espacios o un tabulador por nivel.</span><span class="en">So lines alternate: feature, group, feature, group… The most common convention (and what tools emit when exporting) is 4 spaces or one tab per level.</span></p>
+<pre class="code uvl">
+features
+    Car                      // level 1: the root
+        mandatory            // level 2: a group of Car
+            Engine           // level 3: a child of Car
+                alternative  // level 4: a group of Engine
+                    Petrol   // level 5: children of Engine
+                    Electric
+        optional             // level 2 again: another group of Car
+            "Tow bar"
+</pre>
+<p><span class="es">Este laboratorio está escrito con <b>tabuladores</b> en lugar de espacios. Funciona igual. (En el editor, la tecla Tab inserta 4 espacios; no mezcles ambos estilos en el mismo fichero.)</span><span class="en">This lab is written with <b>tabs</b> instead of spaces. It works the same. (In the editor the Tab key inserts 4 spaces; do not mix both styles in the same file.)</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,logic" data-side>
+features
+	Car
+		mandatory
+			Engine
+				alternative
+					Petrol
+					Electric
+		optional
+			"Tow bar"
+</script>
+<div class="warn"><p><span class="es">Mezclar tabuladores y espacios es la fuente de errores más traicionera, porque en pantalla parecen iguales. Cada herramienta puede contar un tabulador como un número distinto de columnas; configura tu editor para que muestre los espacios en blanco o para que convierta siempre a espacios.</span><span class="en">Mixing tabs and spaces is the most treacherous source of errors, because they look the same on screen. Each tool may count a tab as a different number of columns; set your editor to show whitespace or to always convert to spaces.</span></p></div>
+
+<h2 id="names"><span class="es">Nombres de features</span><span class="en">Feature names</span></h2>
+<p><span class="es">Un nombre simple es un <b>identificador</b>: empieza por una letra y sigue con letras, dígitos o guiones bajos (<code>Engine</code>, <code>wifi_5GHz</code>, <code>USB3</code>). Los nombres distinguen mayúsculas: <code>GPS</code> y <code>Gps</code> son features distintas. Cualquier otro nombre va entre <b>comillas dobles</b>:</span><span class="en">A simple name is an <b>identifier</b>: it starts with a letter and continues with letters, digits or underscores (<code>Engine</code>, <code>wifi_5GHz</code>, <code>USB3</code>). Names are case-sensitive: <code>GPS</code> and <code>Gps</code> are different features. Any other name goes in <b>double quotes</b>:</span></p>
+<table>
+<tr><th><span class="es">Caso</span><span class="en">Case</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th></tr>
+<tr><td><span class="es">Contiene espacios</span><span class="en">Contains spaces</span></td><td><code>"Tow bar"</code>, <code>"Bank transfer"</code></td></tr>
+<tr><td><span class="es">Contiene guiones u otros símbolos</span><span class="en">Contains hyphens or other symbols</span></td><td><code>"Wi-Fi"</code>, <code>"C++"</code></td></tr>
+<tr><td><span class="es">Empieza por un dígito</span><span class="en">Starts with a digit</span></td><td><code>"4G"</code>, <code>"3D printing"</code></td></tr>
+<tr><td><span class="es">Coincide con una palabra clave</span><span class="en">Clashes with a keyword</span></td><td><code>"optional"</code>, <code>"features"</code></td></tr>
+</table>
+<p><span class="es">Dos reglas importantes sobre las comillas:</span><span class="en">Two important rules about quotes:</span></p>
+<ul>
+<li><span class="es">Un nombre entre comillas <b>no puede contener un punto</b>. El punto está reservado para referencias compuestas (<code>alias.Feature</code> en imports, <code>Feature.atributo</code> en expresiones). Escribe <code>"v2_1"</code> o <code>"v2 1"</code>, nunca <code>"v2.1"</code>.</span><span class="en">A quoted name <b>cannot contain a dot</b>. The dot is reserved for compound references (<code>alias.Feature</code> in imports, <code>Feature.attribute</code> in expressions). Write <code>"v2_1"</code> or <code>"v2 1"</code>, never <code>"v2.1"</code>.</span></li>
+<li><span class="es">Las <b>comillas simples</b> no sirven para nombres: se usan para los <b>valores de texto</b> de los atributos, como <code>{description 'Enganche para remolque'}</code>.</span><span class="en"><b>Single quotes</b> are not for names: they are for <b>string values</b> of attributes, such as <code>{description 'Hitch for trailers'}</code>.</span></li>
+</ul>
+<p><span class="es">Una vez declarada con comillas, la feature se referencia siempre con las mismas comillas, también en las restricciones:</span><span class="en">Once declared with quotes, the feature is always referenced with the same quotes, in constraints too:</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,logic" data-height="300">
+features
+    "Smart home" {abstract, description 'A connected house'}
+        mandatory
+            Hub
+                alternative
+                    Zigbee
+                    "Z-Wave"
+                    "Wi-Fi"
+        optional
+            "4G backup"
+            "Voice control"
+
+constraints
+    "Voice control" => "Wi-Fi"
+</script>
+<div class="tip"><p><span class="es">Los nombres son identificadores para máquinas, no etiquetas para clientes. Si necesitas un texto bonito (con tildes, puntos o símbolos de moneda), ponlo en un atributo: <code>Wifi6 {label 'Wi-Fi 6 (802.11ax)'}</code>. Así los nombres se mantienen estables y fáciles de referenciar.</span><span class="en">Names are identifiers for machines, not labels for customers. If you need a pretty text (with accents, dots or currency symbols), put it in an attribute: <code>Wifi6 {label 'Wi-Fi 6 (802.11ax)'}</code>. That keeps names stable and easy to reference.</span></p></div>
+
+<h2 id="comments"><span class="es">Comentarios</span><span class="en">Comments</span></h2>
+<p><span class="es">UVL admite los dos estilos de C, Java o JavaScript: <code>//</code> hasta el final de la línea y <code>/* … */</code> en bloque (puede abarcar varias líneas). Los comentarios no afectan a la indentación ni al significado del modelo.</span><span class="en">UVL supports the two styles of C, Java or JavaScript: <code>//</code> to the end of the line and <code>/* … */</code> as a block (it may span several lines). Comments do not affect indentation or the meaning of the model.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,all" data-side>
+/* Product line of e-bikes.
+   Owner: platform team */
+features
+    EBike
+        mandatory
+            Motor
+                alternative
+                    Hub      // cheaper
+                    Mid      // better climbing
+        optional
+            Display      /* colour LCD */
+</script>
+<div class="tip"><p><span class="es">Usa los comentarios para lo que no es formal: por qué existe una restricción, quién la pidió, a qué ticket corresponde. Un modelo de variabilidad se lee tantas veces como un código fuente.</span><span class="en">Use comments for what is not formal: why a constraint exists, who asked for it, which ticket it belongs to. A variability model is read as often as source code.</span></p></div>
+
+<h2 id="groups"><span class="es">Los cuatro grupos</span><span class="en">The four groups</span></h2>
+<p><span class="es">La palabra clave de grupo va en su propia línea, un nivel por debajo del padre, y afecta a <em>todos</em> los hijos indentados debajo de ella.</span><span class="en">The group keyword goes on its own line, one level below the parent, and applies to <em>all</em> children indented under it.</span></p>
+<table>
+<tr><th><span class="es">Palabra clave</span><span class="en">Keyword</span></th><th><span class="es">Con el padre seleccionado…</span><span class="en">With the parent selected…</span></th><th><span class="es">Configuraciones con k hojas</span><span class="en">Configurations with k leaves</span></th></tr>
+<tr><td><code>mandatory</code></td><td><span class="es">todos los hijos</span><span class="en">every child</span></td><td>1</td></tr>
+<tr><td><code>optional</code></td><td><span class="es">cualquier subconjunto</span><span class="en">any subset</span></td><td>2<sup>k</sup></td></tr>
+<tr><td><code>alternative</code></td><td><span class="es">exactamente uno</span><span class="en">exactly one</span></td><td>k</td></tr>
+<tr><td><code>or</code></td><td><span class="es">al menos uno</span><span class="en">at least one</span></td><td>2<sup>k</sup> − 1</td></tr>
+</table>
+
+<h3 id="multi"><span class="es">Varios grupos bajo la misma feature</span><span class="en">Several groups under one feature</span></h3>
+<p><span class="es">Una feature puede tener tantos grupos como quiera, incluso varios del mismo tipo. Cada grupo se evalúa por separado. Aquí <code>Car</code> tiene un grupo obligatorio, otro opcional y dos alternativos (dos decisiones «elige uno» independientes):</span><span class="en">A feature may have as many groups as it likes, even several of the same kind. Each group is evaluated separately. Here <code>Car</code> has a mandatory group, an optional one and two alternative groups (two independent “pick one” decisions):</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,logic,all" data-height="420">
+features
+    Car
+        mandatory
+            Body
+        optional
+            Sunroof
+            "Tow bar"
+        alternative
+            Petrol
+            Diesel
+            Electric
+        alternative
+            Manual
+            Automatic
+</script>
+<p><span class="es">Cuenta: 1 × 4 × 3 × 2 = 24. Es correcto, pero en un modelo real sería más legible introducir features intermedias abstractas (<code>Engine</code>, <code>Gearbox</code>) que den nombre a cada decisión. Volveremos a ello en la lección 10 sobre buenas prácticas.</span><span class="en">Count: 1 × 4 × 3 × 2 = 24. It is correct, but in a real model it would be more readable to introduce intermediate abstract features (<code>Engine</code>, <code>Gearbox</code>) that give each decision a name. We will come back to this in lesson 10 on good practice.</span></p>
+<div class="note"><p><span class="es">Esta es una diferencia real con FeatureIDE: allí cada feature tiene un único tipo de grupo (<code>and</code>, <code>alt</code> u <code>or</code>), y la obligatoriedad se marca hijo a hijo. UVL es más flexible. Al convertir de UVL a FeatureIDE, un padre con varios grupos necesita features intermedias.</span><span class="en">This is a real difference with FeatureIDE: there each feature has a single group type (<code>and</code>, <code>alt</code> or <code>or</code>), and mandatoriness is set child by child. UVL is more flexible. When converting from UVL to FeatureIDE, a parent with several groups needs intermediate features.</span></p></div>
+
+<h2 id="cardinality"><span class="es">Cardinalidad de grupo</span><span class="en">Group cardinality</span></h2>
+<p><span class="es">En lugar de una palabra clave se puede escribir una <b>cardinalidad</b> entre corchetes, sola en su línea. Admite tres formas:</span><span class="en">Instead of a keyword you can write a <b>cardinality</b> in brackets, alone on its line. It comes in three forms:</span></p>
+<table>
+<tr><th><span class="es">Forma</span><span class="en">Form</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th><th><span class="es">Equivale a</span><span class="en">Equivalent to</span></th></tr>
+<tr><td><code>[n..m]</code></td><td><span class="es">entre n y m hijos (ambos incluidos)</span><span class="en">between n and m children (both included)</span></td><td><code>[1..1]</code> = <code>alternative</code></td></tr>
+<tr><td><code>[n]</code></td><td><span class="es">exactamente n hijos</span><span class="en">exactly n children</span></td><td><code>[1]</code> = <code>alternative</code></td></tr>
+<tr><td><code>[n..*]</code></td><td><span class="es">al menos n, sin límite superior (el límite real es el número de hijos)</span><span class="en">at least n, no upper bound (the real bound is the number of children)</span></td><td><code>[1..*]</code> = <code>or</code>, <code>[0..*]</code> = <code>optional</code></td></tr>
+</table>
+<pre class="code uvl">
+features
+    Course
+        [2..3]          // choose 2 or 3 electives
+            Databases
+            Compilers
+            Graphics
+            Security
+        [1]             // exactly one language of instruction
+            English
+            Spanish
+        [1..*]          // at least one exam format
+            Written
+            Oral
+            Project
+</pre>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-height="380">
+features
+    Course
+        [2..3]
+            Databases
+            Compilers
+            Graphics
+            Security
+        [1]
+            English
+            Spanish
+        [1..*]
+            Written
+            Oral
+            Project
+</script>
+<p><span class="es">Cuenta: (C(4,2) + C(4,3)) × 2 × 7 = 10 × 2 × 7 = 140. Prueba a cambiar <code>[1]</code> por <code>alternative</code> y <code>[1..*]</code> por <code>or</code>: el número no cambia.</span><span class="en">Count: (C(4,2) + C(4,3)) × 2 × 7 = 10 × 2 × 7 = 140. Try replacing <code>[1]</code> with <code>alternative</code> and <code>[1..*]</code> with <code>or</code>: the number does not change.</span></p>
+<div class="warn"><p><span class="es">No confundas la <b>cardinalidad de grupo</b> (corchetes en lugar de la palabra de grupo: cuántos hijos se eligen) con la <b>cardinalidad de feature</b> (<code>Wheel cardinality [2..4]</code>, tras el nombre: cuántas copias o <i>clones</i> de esa feature hay). La segunda es otra extensión del lenguaje y se estudia en la lección 05. Además, una cardinalidad de grupo cuyo mínimo supera al número de hijos hace que el padre no se pueda seleccionar nunca.</span><span class="en">Do not confuse <b>group cardinality</b> (brackets in place of the group keyword: how many children are chosen) with <b>feature cardinality</b> (<code>Wheel cardinality [2..4]</code>, after the name: how many copies or <i>clones</i> of that feature exist). The latter is another language extension covered in lesson 05. Also, a group cardinality whose minimum exceeds the number of children makes the parent impossible to select.</span></p></div>
+<div class="pro"><p><span class="es">Las cardinalidades de grupo pertenecen al subnivel <code>Boolean.group-cardinality</code>. Si tu fichero declara sus niveles con <code>include</code>, debe incluir ese subnivel (o <code>Boolean.*</code>) para usarlas. La pestaña <b>Análisis</b> muestra los niveles que usa cada modelo.</span><span class="en">Group cardinalities belong to the <code>Boolean.group-cardinality</code> sublevel. If your file declares its levels with <code>include</code>, it must include that sublevel (or <code>Boolean.*</code>) to use them. The <b>Analysis</b> tab shows the levels each model uses.</span></p></div>
+
+<h2 id="abstract"><span class="es">Features abstractas y atributos</span><span class="en">Abstract features and attributes</span></h2>
+<p><span class="es">Los atributos van entre <b>llaves</b> justo después del nombre, en la misma línea, separados por comas. El atributo booleano <code>abstract</code> marca una feature como abstracta (sin implementación propia; solo estructura). Un atributo sin valor significa <code>true</code>.</span><span class="en">Attributes go in <b>braces</b> right after the name, on the same line, separated by commas. The Boolean attribute <code>abstract</code> marks a feature as abstract (no implementation of its own; structure only). An attribute without a value means <code>true</code>.</span></p>
+<pre class="code uvl">
+features
+    Server {abstract}
+        mandatory
+            OS {abstract, description 'Operating system'}
+                alternative
+                    Linux {price 0}
+                    Windows {price 120}
+</pre>
+<p><span class="es">Las features abstractas se dibujan distintas en el diagrama y se cuentan en la pestaña <b>Análisis</b>. Los atributos con valores (números, textos entre comillas simples, listas…) y su uso en restricciones se tratan en la lección 05; por ahora quédate con la sintaxis: <code>Nombre {clave valor, clave2 valor2, bandera}</code>.</span><span class="en">Abstract features are drawn differently in the diagram and counted in the <b>Analysis</b> tab. Attributes with values (numbers, strings in single quotes, lists…) and their use in constraints are covered in lesson 05; for now remember the syntax: <code>Name {key value, key2 value2, flag}</code>.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="250">
+features
+    Server {abstract}
+        mandatory
+            OS {abstract, description 'Operating system'}
+                alternative
+                    Linux {price 0}
+                    Windows {price 120}
+        optional
+            Backup
+</script>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cuál de estas líneas declara correctamente una feature llamada <i>Tow bar</i> que es abstracta?</span><span class="en">Which of these lines correctly declares an abstract feature called <i>Tow bar</i>?</span></p>
+<ol><li><code>'Tow bar' {abstract}</code></li><li><code>"Tow bar" {abstract}</code></li><li><code>Tow bar {abstract}</code></li><li><code>"Tow bar" abstract</code></li></ol>
+<p class="why"><span class="es">Los nombres con espacios van entre comillas dobles; las simples son para valores de texto; y los atributos van entre llaves.</span><span class="en">Names with spaces go in double quotes; single quotes are for string values; and attributes go in braces.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Qué orden de secciones es correcto?</span><span class="en">Which order of sections is correct?</span></p>
+<ol><li><code>features</code>, <code>namespace</code>, <code>constraints</code></li><li><code>include</code>, <code>namespace</code>, <code>features</code></li><li><code>namespace</code>, <code>include</code>, <code>imports</code>, <code>features</code>, <code>constraints</code></li><li><span class="es">Cualquiera: el orden da igual.</span><span class="en">Any: order does not matter.</span></li></ol>
+<p class="why"><span class="es">El orden es fijo: namespace, include, imports, features, constraints. Todas son opcionales, pero las que aparezcan deben respetarlo.</span><span class="en">The order is fixed: namespace, include, imports, features, constraints. All are optional, but those present must follow it.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Qué significa la cardinalidad de grupo <code>[2]</code>?</span><span class="en">What does the group cardinality <code>[2]</code> mean?</span></p>
+<ol><li><span class="es">Al menos 2 hijos.</span><span class="en">At least 2 children.</span></li><li><span class="es">Como mucho 2 hijos.</span><span class="en">At most 2 children.</span></li><li><span class="es">Dos copias de la feature.</span><span class="en">Two copies of the feature.</span></li><li><span class="es">Exactamente 2 hijos.</span><span class="en">Exactly 2 children.</span></li></ol>
+<p class="why"><span class="es"><code>[n]</code> es una abreviatura de <code>[n..n]</code>. Las copias serían una cardinalidad de feature (<code>cardinality [2..2]</code> tras el nombre).</span><span class="en"><code>[n]</code> is shorthand for <code>[n..n]</code>. Copies would be a feature cardinality (<code>cardinality [2..2]</code> after the name).</span></p>
+</div>
+
+<h2 id="errors"><span class="es">Errores de sintaxis frecuentes</span><span class="en">Common syntax errors</span></h2>
+<p><span class="es">Cada laboratorio de esta sección contiene <b>a propósito</b> un error. Lee el mensaje (en rojo, con el número de línea), localízalo en el editor y corrígelo: cuando el modelo sea válido aparecerá el diagrama. Pulsa ↺ para volver a ver el error. Aprender a leer estos mensajes te ahorrará mucho tiempo con cualquier herramienta UVL.</span><span class="en">Each lab in this section contains an error <b>on purpose</b>. Read the message (in red, with the line number), find it in the editor and fix it: when the model is valid the diagram appears. Press ↺ to see the error again. Learning to read these messages will save you a lot of time with any UVL tool.</span></p>
+
+<div class="errgrid">
+<h4><span class="es">1 · Falta la palabra clave de grupo</span><span class="en">1 · Missing group keyword</span></h4>
+<p><span class="es">El error más común de quien empieza: colgar un hijo directamente del padre. <b>Arreglo:</b> añade <code>mandatory</code> (u otro grupo) en la línea 3 e indenta <code>Engine</code> un nivel más.</span><span class="en">The most common beginner error: hanging a child directly under its parent. <b>Fix:</b> add <code>mandatory</code> (or another group) on line 3 and indent <code>Engine</code> one more level.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        Engine
+        Radio
+</script></div>
+
+<h4><span class="es">2 · Dos raíces</span><span class="en">2 · Two roots</span></h4>
+<p><span class="es">Un modelo tiene exactamente una raíz. Si tienes dos «productos», crea una raíz común (probablemente abstracta) o haz que uno cuelgue del otro.</span><span class="en">A model has exactly one root. If you have two “products”, create a common root (probably abstract) or make one hang from the other.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        optional
+            Radio
+    Bike
+        optional
+            Bell
+</script></div>
+
+<h4><span class="es">3 · Indentación incoherente</span><span class="en">3 · Inconsistent indentation</span></h4>
+<p><span class="es">La línea 5 (<code>optional</code>) vuelve hacia la izquierda pero se queda a 10 espacios, una columna que no corresponde a ningún nivel abierto (8 o 4). <b>Arreglo:</b> alinéala con <code>mandatory</code>.</span><span class="en">Line 5 (<code>optional</code>) moves back to the left but stops at 10 spaces, a column that matches no open level (8 or 4). <b>Fix:</b> align it with <code>mandatory</code>.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        mandatory
+            Engine
+          optional
+            Radio
+</script></div>
+
+<h4><span class="es">4 · Nombre duplicado</span><span class="en">4 · Duplicate name</span></h4>
+<p><span class="es">Los nombres de features son únicos en todo el modelo, no solo entre hermanos: una feature es una variable global. <b>Arreglo:</b> renombra una (<code>FrontLight</code>, <code>RearLight</code>).</span><span class="en">Feature names are unique across the whole model, not just among siblings: a feature is a global variable. <b>Fix:</b> rename one (<code>FrontLight</code>, <code>RearLight</code>).</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Bike
+        optional
+            Front
+                mandatory
+                    Light
+            Rear
+                mandatory
+                    Light
+</script></div>
+
+<h4><span class="es">5 · Feature desconocida en una restricción</span><span class="en">5 · Unknown feature in a constraint</span></h4>
+<p><span class="es">Las restricciones solo pueden nombrar features declaradas en el árbol, escritas exactamente igual (mayúsculas incluidas). El motor del curso incluso sugiere el nombre parecido.</span><span class="en">Constraints may only name features declared in the tree, spelled exactly the same (case included). The course engine even suggests the similar name.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Phone
+        optional
+            GPS
+            Maps
+
+constraints
+    Maps => Gps
+</script></div>
+
+<h4><span class="es">6 · Comillas sin cerrar</span><span class="en">6 · Unclosed quote</span></h4>
+<p><span class="es">Un nombre entre comillas debe cerrarse en la misma línea.</span><span class="en">A quoted name must be closed on the same line.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        optional
+            "Tow bar
+            Radio
+</script></div>
+
+<h4><span class="es">7 · Un punto dentro de un nombre entre comillas</span><span class="en">7 · A dot inside a quoted name</span></h4>
+<p><span class="es">El punto está reservado para referencias compuestas. <b>Arreglo:</b> <code>"Bluetooth 5_3"</code>, <code>Bluetooth53</code> o un atributo <code>{version '5.3'}</code>.</span><span class="en">The dot is reserved for compound references. <b>Fix:</b> <code>"Bluetooth 5_3"</code>, <code>Bluetooth53</code> or an attribute <code>{version '5.3'}</code>.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Headphones
+        optional
+            "Bluetooth 5.3"
+</script></div>
+
+<h4><span class="es">8 · Comillas simples en un nombre</span><span class="en">8 · Single quotes on a name</span></h4>
+<p><span class="es">Las comillas simples crean un texto (un valor), no un nombre. <b>Arreglo:</b> comillas dobles.</span><span class="en">Single quotes create a string (a value), not a name. <b>Fix:</b> double quotes.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        optional
+            'Tow bar'
+</script></div>
+
+<h4><span class="es">9 · Nombre no válido sin comillas</span><span class="en">9 · Invalid unquoted name</span></h4>
+<p><span class="es">El guion no es parte de un identificador: el parser lee <code>Wi</code> y luego no sabe qué hacer con <code>-</code>. <b>Arreglo:</b> <code>"Wi-Fi"</code> o <code>WiFi</code>.</span><span class="en">The hyphen is not part of an identifier: the parser reads <code>Wi</code> and then does not know what to do with <code>-</code>. <b>Fix:</b> <code>"Wi-Fi"</code> or <code>WiFi</code>.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Laptop
+        optional
+            Wi-Fi
+            Bluetooth
+</script></div>
+
+<h4><span class="es">10 · Grupo vacío</span><span class="en">10 · Empty group</span></h4>
+<p><span class="es">Una palabra clave de grupo sin hijos debajo. Suele pasar al borrar features. <b>Arreglo:</b> elimina la línea <code>optional</code> o añade hijos.</span><span class="en">A group keyword with no children below. It usually happens after deleting features. <b>Fix:</b> delete the <code>optional</code> line or add children.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Car
+        mandatory
+            Engine
+        optional
+</script></div>
+
+<h4><span class="es">11 · Secciones fuera de orden</span><span class="en">11 · Sections out of order</span></h4>
+<p><span class="es">Las restricciones van después del árbol. <b>Arreglo:</b> mueve el bloque <code>constraints</code> al final.</span><span class="en">Constraints come after the tree. <b>Fix:</b> move the <code>constraints</code> block to the end.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+constraints
+    Radio => Car
+
+features
+    Car
+        optional
+            Radio
+</script></div>
+
+<h4><span class="es">12 · Palabras <code>requires</code> / <code>excludes</code></span><span class="en">12 · <code>requires</code> / <code>excludes</code> words</span></h4>
+<p><span class="es">Vienen de FODA y de otras herramientas, pero UVL no las tiene: usa <code>=&gt;</code> para «requiere» y <code>=&gt; !</code> para «excluye».</span><span class="en">They come from FODA and other tools, but UVL does not have them: use <code>=&gt;</code> for “requires” and <code>=&gt; !</code> for “excludes”.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Phone
+        optional
+            Camera
+            HD
+
+constraints
+    Camera requires HD
+</script></div>
+
+<h4><span class="es">13 · Cardinalidad al revés</span><span class="en">13 · Reversed cardinality</span></h4>
+<p><span class="es">El límite inferior va primero. <b>Arreglo:</b> <code>[1..3]</code>.</span><span class="en">The lower bound comes first. <b>Fix:</b> <code>[1..3]</code>.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+    Menu
+        [3..1]
+            Starter
+            Main
+            Dessert
+</script></div>
+
+<h4><span class="es">14 · Raíz sin indentar</span><span class="en">14 · Root not indented</span></h4>
+<p><span class="es">El contenido de <code>features</code> va indentado debajo de la palabra clave. <b>Arreglo:</b> indenta todo el árbol un nivel.</span><span class="en">The content of <code>features</code> is indented below the keyword. <b>Fix:</b> indent the whole tree one level.</span></p>
+<div data-expect-error><script type="text/uvl" data-lab data-tabs="diagram" data-side>
+features
+Car
+    optional
+        Radio
+</script></div>
+</div>
+
+<div class="note"><p><span class="es">Los mensajes exactos dependen de cada herramienta (el parser Java oficial, el de Python, flamapy, la extensión de VS Code y el motor de este curso redactan distinto), pero los errores de fondo son los mismos. Si un mensaje no se entiende, mira la línea señalada <em>y la anterior</em>: muchos errores de indentación se detectan una línea más tarde de donde se cometen.</span><span class="en">Exact messages depend on each tool (the official Java parser, the Python one, flamapy, the VS Code extension and this course's engine word them differently), but the underlying errors are the same. If a message is unclear, look at the reported line <em>and the one before</em>: many indentation errors are detected one line after where they are made.</span></p></div>
+
+<h2 id="featureide"><span class="es">UVL frente a FeatureIDE XML</span><span class="en">UVL vs FeatureIDE XML</span></h2>
+<p><span class="es">Antes de UVL, el formato más extendido era el XML de FeatureIDE. Merece la pena conocerlo porque muchos modelos públicos (y benchmarks) siguen en ese formato, y las herramientas convierten entre ambos. Este es el mismo modelo en los dos formatos:</span><span class="en">Before UVL, the most widespread format was FeatureIDE's XML. It is worth knowing because many public models (and benchmarks) are still in that format, and tools convert between both. This is the same model in both formats:</span></p>
+<div class="two">
+<pre class="code">
+&lt;?xml version="1.0" encoding="UTF-8" standalone="no"?&gt;
+&lt;featureModel&gt;
+    &lt;struct&gt;
+        &lt;and abstract="true" mandatory="true" name="Car"&gt;
+            &lt;feature mandatory="true" name="Body"/&gt;
+            &lt;alt abstract="true" mandatory="true" name="Engine"&gt;
+                &lt;feature name="Petrol"/&gt;
+                &lt;feature name="Electric"/&gt;
+            &lt;/alt&gt;
+            &lt;or name="Comfort"&gt;
+                &lt;feature name="Heating"/&gt;
+                &lt;feature name="Navigation"/&gt;
+            &lt;/or&gt;
+            &lt;feature name="Tow bar"/&gt;
+        &lt;/and&gt;
+    &lt;/struct&gt;
+    &lt;constraints&gt;
+        &lt;rule&gt;
+            &lt;imp&gt;
+                &lt;var&gt;Tow bar&lt;/var&gt;
+                &lt;not&gt;
+                    &lt;var&gt;Electric&lt;/var&gt;
+                &lt;/not&gt;
+            &lt;/imp&gt;
+        &lt;/rule&gt;
+        &lt;rule&gt;
+            &lt;imp&gt;
+                &lt;var&gt;Navigation&lt;/var&gt;
+                &lt;var&gt;Heating&lt;/var&gt;
+            &lt;/imp&gt;
+        &lt;/rule&gt;
+    &lt;/constraints&gt;
+&lt;/featureModel&gt;
+</pre>
+<pre class="code uvl">
+features
+    Car {abstract}
+        mandatory
+            Body
+            Engine {abstract}
+                alternative
+                    Petrol
+                    Electric
+        optional
+            Comfort
+                or
+                    Heating
+                    Navigation
+            "Tow bar"
+
+constraints
+    "Tow bar" => !Electric
+    Navigation => Heating
+</pre>
+</div>
+<table>
+<tr><th><span class="es">Concepto</span><span class="en">Concept</span></th><th>FeatureIDE XML</th><th>UVL</th></tr>
+<tr><td><span class="es">Tipo de grupo</span><span class="en">Group type</span></td><td><span class="es">Etiqueta del <em>padre</em>: <code>&lt;and&gt;</code>, <code>&lt;alt&gt;</code>, <code>&lt;or&gt;</code> (uno por padre)</span><span class="en">Tag of the <em>parent</em>: <code>&lt;and&gt;</code>, <code>&lt;alt&gt;</code>, <code>&lt;or&gt;</code> (one per parent)</span></td><td><span class="es">Línea de grupo bajo el padre (varios por padre)</span><span class="en">Group line under the parent (several per parent)</span></td></tr>
+<tr><td><span class="es">Obligatoria / opcional</span><span class="en">Mandatory / optional</span></td><td><span class="es">Atributo <code>mandatory="true"</code> en cada hijo de un <code>&lt;and&gt;</code></span><span class="en"><code>mandatory="true"</code> attribute on each child of an <code>&lt;and&gt;</code></span></td><td><span class="es">Grupos <code>mandatory</code> / <code>optional</code></span><span class="en"><code>mandatory</code> / <code>optional</code> groups</span></td></tr>
+<tr><td><span class="es">Abstracta</span><span class="en">Abstract</span></td><td><code>abstract="true"</code></td><td><code>{abstract}</code></td></tr>
+<tr><td><span class="es">Nombres con espacios</span><span class="en">Names with spaces</span></td><td><code>name="Tow bar"</code></td><td><code>"Tow bar"</code></td></tr>
+<tr><td><span class="es">Restricciones</span><span class="en">Constraints</span></td><td><code>&lt;rule&gt;</code> <span class="es">con</span><span class="en">with</span> <code>&lt;imp&gt;</code>, <code>&lt;eq&gt;</code>, <code>&lt;conj&gt;</code>, <code>&lt;disj&gt;</code>, <code>&lt;not&gt;</code>, <code>&lt;var&gt;</code></td><td><code>=&gt;</code>, <code>&lt;=&gt;</code>, <code>&amp;</code>, <code>|</code>, <code>!</code></td></tr>
+<tr><td><span class="es">Cardinalidades, atributos tipados, imports</span><span class="en">Cardinalities, typed attributes, imports</span></td><td><span class="es">Limitado o ausente</span><span class="en">Limited or absent</span></td><td><span class="es">Sí, por niveles</span><span class="en">Yes, by levels</span></td></tr>
+</table>
+<p><span class="es">El modelo UVL ocupa menos de la mitad de líneas, se lee de un vistazo y produce diffs limpios en git. Compruébalo en el laboratorio: 1 × 2 × 4 × 2 = 16 configuraciones sin restricciones; con ellas quedan 9 (piensa por qué: con <code>Electric</code> no hay enganche, y <code>Navigation</code> solo puede ir con <code>Heating</code>).</span><span class="en">The UVL model takes less than half the lines, reads at a glance and produces clean diffs in git. Check it in the lab: 1 × 2 × 4 × 2 = 16 configurations without constraints; with them, 9 remain (think about why: with <code>Electric</code> there is no tow bar, and <code>Navigation</code> can only come with <code>Heating</code>).</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,all,logic" data-height="380">
+features
+    Car {abstract}
+        mandatory
+            Body
+            Engine {abstract}
+                alternative
+                    Petrol
+                    Electric
+        optional
+            Comfort
+                or
+                    Heating
+                    Navigation
+            "Tow bar"
+
+constraints
+    "Tow bar" => !Electric
+    Navigation => Heating
+</script>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"root":"Smart home","features":["Smart home","Hub","Zigbee","Z-Wave","WiFi","Lighting","Bulbs","LED strip","Security","Camera","Door sensor","Alarm","Voice control"],"groups":{"Hub":"alternative","Lighting":"or","Security":"[1..2]"},"abstract":["Smart home"],"count":168}'>
+<h4><span class="es">De la especificación al modelo</span><span class="en">From specification to model</span></h4>
+<p><span class="es">Escribe en UVL esta especificación de una casa inteligente:</span><span class="en">Write this smart-home specification in UVL:</span></p>
+<ul>
+<li><span class="es">La raíz se llama <i>Smart home</i> y es abstracta.</span><span class="en">The root is called <i>Smart home</i> and is abstract.</span></li>
+<li><span class="es">Siempre hay un <i>Hub</i>, que es exactamente uno de <i>Zigbee</i>, <i>Z-Wave</i> o <i>WiFi</i>.</span><span class="en">There is always a <i>Hub</i>, which is exactly one of <i>Zigbee</i>, <i>Z-Wave</i> or <i>WiFi</i>.</span></li>
+<li><span class="es">Opcionalmente, <i>Lighting</i>, con al menos uno de <i>Bulbs</i> y <i>LED strip</i>.</span><span class="en">Optionally, <i>Lighting</i>, with at least one of <i>Bulbs</i> and <i>LED strip</i>.</span></li>
+<li><span class="es">Opcionalmente, <i>Security</i>, con uno o dos (no tres) de <i>Camera</i>, <i>Door sensor</i> y <i>Alarm</i>.</span><span class="en">Optionally, <i>Security</i>, with one or two (not three) of <i>Camera</i>, <i>Door sensor</i> and <i>Alarm</i>.</span></li>
+<li><span class="es">Opcionalmente, <i>Voice control</i>.</span><span class="en">Optionally, <i>Voice control</i>.</span></li>
+</ul>
+<script type="text/uvl" data-lab>
+features
+    // your model here / tu modelo aquí
+    Root
+</script>
+<p class="hint"><span class="es">Comillas dobles para <code>"Smart home"</code>, <code>"Z-Wave"</code>, <code>"LED strip"</code>, <code>"Door sensor"</code> y <code>"Voice control"</code>. Para «uno o dos» usa <code>[1..2]</code>. Deberías obtener 3 × 4 × 7 × 2 = 168.</span><span class="en">Double quotes for <code>"Smart home"</code>, <code>"Z-Wave"</code>, <code>"LED strip"</code>, <code>"Door sensor"</code> and <code>"Voice control"</code>. For “one or two” use <code>[1..2]</code>. You should get 3 × 4 × 7 × 2 = 168.</span></p>
+<script type="text/plain" class="solution">
+features
+    "Smart home" {abstract}
+        mandatory
+            Hub
+                alternative
+                    Zigbee
+                    "Z-Wave"
+                    WiFi
+        optional
+            Lighting
+                or
+                    Bulbs
+                    "LED strip"
+            Security
+                [1..2]
+                    Camera
+                    "Door sensor"
+                    Alarm
+            "Voice control"
+</script>
+</div>
+
+<div class="exercise" data-check='{"root":"Router","features":["Router","Firmware","OpenWrt","Stock","Ports","Ethernet","Wi-Fi","2 GHz","5 GHz","VPN","Firewall"],"groups":{"Ports":"mandatory","Firmware":"alternative","Wi-Fi":"or"},"implies":[["VPN","OpenWrt"]],"count":24}'>
+<h4><span class="es">Arregla el modelo roto</span><span class="en">Fix the broken model</span></h4>
+<p><span class="es">Este modelo de router tiene <b>cuatro</b> errores. Corrígelos uno a uno siguiendo los mensajes. Intención del autor: <code>Ethernet</code> es un hijo obligatorio de <code>Ports</code>; la feature se llama <i>Wi-Fi</i>; <code>Firewall</code> es un hijo opcional de <code>Router</code>; y la VPN necesita el firmware OpenWrt.</span><span class="en">This router model has <b>four</b> errors. Fix them one by one following the messages. The author's intent: <code>Ethernet</code> is a mandatory child of <code>Ports</code>; the feature is called <i>Wi-Fi</i>; <code>Firewall</code> is an optional child of <code>Router</code>; and the VPN needs the OpenWrt firmware.</span></p>
+<script type="text/uvl" data-lab data-height="380">
+features
+    Router {abstract}
+        mandatory
+            Firmware
+                alternative
+                    OpenWrt
+                    Stock
+            Ports
+                Ethernet
+        optional
+            Wi-Fi
+                or
+                    "2 GHz"
+                    "5 GHz"
+            VPN
+    Firewall
+
+constraints
+    vpn => OpenWrt
+</script>
+<p class="hint"><span class="es">(1) Falta <code>mandatory</code> sobre <code>Ethernet</code>. (2) <code>"Wi-Fi"</code> necesita comillas. (3) <code>Firewall</code> está al nivel de la raíz: muévelo bajo el grupo <code>optional</code>. (4) <code>vpn</code> debe escribirse <code>VPN</code>.</span><span class="en">(1) <code>mandatory</code> is missing above <code>Ethernet</code>. (2) <code>"Wi-Fi"</code> needs quotes. (3) <code>Firewall</code> is at root level: move it under the <code>optional</code> group. (4) <code>vpn</code> must be written <code>VPN</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    Router {abstract}
+        mandatory
+            Firmware
+                alternative
+                    OpenWrt
+                    Stock
+            Ports
+                mandatory
+                    Ethernet
+        optional
+            "Wi-Fi"
+                or
+                    "2 GHz"
+                    "5 GHz"
+            VPN
+            Firewall
+
+constraints
+    VPN => OpenWrt
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Car","Engine","Petrol","Diesel","Electric","Extras","Radio","Sunroof","Heater"],"groups":{"Engine":"[1..1]","Extras":"[1..*]"},"count":24}'>
+<h4><span class="es">Solo cardinalidades</span><span class="en">Cardinalities only</span></h4>
+<p><span class="es">Reescribe los grupos <code>alternative</code> y <code>or</code> de este modelo usando cardinalidades: <code>[1..1]</code> para <code>Engine</code> y <code>[1..*]</code> para <code>Extras</code>. El número de configuraciones no debe cambiar.</span><span class="en">Rewrite this model's <code>alternative</code> and <code>or</code> groups using cardinalities: <code>[1..1]</code> for <code>Engine</code> and <code>[1..*]</code> for <code>Extras</code>. The number of configurations must not change.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            Extras
+                or
+                    Radio
+                    Sunroof
+                    Heater
+</script>
+<p class="hint"><span class="es">Sustituye la línea <code>alternative</code> por <code>[1..1]</code> y la línea <code>or</code> por <code>[1..*]</code>, sin tocar la indentación. Total: 3 × (7 + 1) = 24.</span><span class="en">Replace the <code>alternative</code> line with <code>[1..1]</code> and the <code>or</code> line with <code>[1..*]</code>, keeping the indentation. Total: 3 × (7 + 1) = 24.</span></p>
+<script type="text/plain" class="solution">
+features
+    Car
+        mandatory
+            Engine
+                [1..1]
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            Extras
+                [1..*]
+                    Radio
+                    Sunroof
+                    Heater
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿Qué es obligatorio entre una feature y sus hijos?</span><span class="en">What is required between a feature and its children?</span></p>
+<ol><li><span class="es">Una línea con una palabra clave de grupo o una cardinalidad.</span><span class="en">A line with a group keyword or a cardinality.</span></li><li><span class="es">Dos puntos al final del nombre del padre.</span><span class="en">A colon at the end of the parent's name.</span></li><li><span class="es">Llaves que rodeen a los hijos.</span><span class="en">Braces around the children.</span></li><li><span class="es">Nada: basta con indentar.</span><span class="en">Nothing: indenting is enough.</span></li></ol>
+<p class="why"><span class="es">En UVL los hijos siempre pertenecen a un grupo. Sin la línea de grupo el parser no sabe con qué regla tratarlos.</span><span class="en">In UVL children always belong to a group. Without the group line the parser does not know which rule applies to them.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Cuál de estos nombres necesita comillas dobles?</span><span class="en">Which of these names needs double quotes?</span></p>
+<ol><li><code>Engine_V8</code></li><li><code>USB3</code></li><li><code>5G</code></li><li><code>_internal</code></li></ol>
+<p class="why"><span class="es">Un identificador no puede empezar por un dígito: hay que escribir <code>"5G"</code>.</span><span class="en">An identifier cannot start with a digit: you must write <code>"5G"</code>.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cuántas configuraciones tiene una raíz con dos grupos <code>alternative</code>, de 3 y de 4 hojas?</span><span class="en">How many configurations does a root with two <code>alternative</code> groups, of 3 and 4 leaves, have?</span></p>
+<ol><li>7</li><li>12</li><li>1</li><li><span class="es">Es un error: solo puede haber un grupo por feature.</span><span class="en">It is an error: there can only be one group per feature.</span></li></ol>
+<p class="why"><span class="es">Los grupos son independientes: 3 × 4 = 12. UVL permite varios grupos, incluso del mismo tipo.</span><span class="en">Groups are independent: 3 × 4 = 12. UVL allows several groups, even of the same kind.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Para qué se usan las comillas simples en UVL?</span><span class="en">What are single quotes used for in UVL?</span></p>
+<ol><li><span class="es">Para nombres con espacios.</span><span class="en">For names with spaces.</span></li><li><span class="es">Para comentarios.</span><span class="en">For comments.</span></li><li><span class="es">Para el namespace.</span><span class="en">For the namespace.</span></li><li><span class="es">Para valores de texto, por ejemplo en atributos.</span><span class="en">For string values, for instance in attributes.</span></li></ol>
+<p class="why"><span class="es">Nombres: comillas dobles. Textos: comillas simples (<code>{description 'texto'}</code>).</span><span class="en">Names: double quotes. Strings: single quotes (<code>{description 'text'}</code>).</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Qué cardinalidad de grupo equivale a <code>or</code>?</span><span class="en">Which group cardinality is equivalent to <code>or</code>?</span></p>
+<ol><li><code>[0..*]</code></li><li><code>[1..*]</code></li><li><code>[1]</code></li><li><code>[*]</code></li></ol>
+<p class="why"><span class="es">Al menos uno, sin más límite que el número de hijos. <code>[0..*]</code> equivale a <code>optional</code> y <code>[1]</code> a <code>alternative</code>.</span><span class="en">At least one, with no limit but the number of children. <code>[0..*]</code> equals <code>optional</code> and <code>[1]</code> equals <code>alternative</code>.</span></p>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<pre class="code uvl">
+namespace Example                 // optional, first
+
+features                          // the tree
+    Root {abstract}               // exactly one root; attributes in braces
+        mandatory                 // group keyword on its own line
+            "Name with spaces"    // double quotes; no dots inside
+        optional
+            A
+        alternative
+            B
+            C
+        or
+            D
+            E
+        [1..2]                    // also [n] and [n..*]
+            F
+            G
+            H
+
+constraints                       // last; one per line
+    A => B                        /* lesson 04 */
+</pre>
+<p><span class="es">Siguiente paso: <a href="04-constraints.html">lección 04, restricciones cross-tree</a>.</span><span class="en">Next step: <a href="04-constraints.html">lesson 04, cross-tree constraints</a>.</span></p>
+</main>
+</body>
+</html>

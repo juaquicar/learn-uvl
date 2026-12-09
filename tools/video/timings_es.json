@@ -1,0 +1,41 @@
+{
+ "explosion": {
+  "dur": 15.64,
+  "lines": [
+   0.5,
+   6.03
+  ]
+ },
+ "model": {
+  "dur": 19.72,
+  "lines": [
+   0.5,
+   8.83
+  ]
+ },
+ "syntax": {
+  "dur": 19.32,
+  "lines": [
+   0.5,
+   9.88
+  ]
+ },
+ "logic": {
+  "dur": 10.88,
+  "lines": [
+   0.5
+  ]
+ },
+ "analysis": {
+  "dur": 10.92,
+  "lines": [
+   0.5
+  ]
+ },
+ "exercise": {
+  "dur": 8.4,
+  "lines": [
+   0.5
+  ]
+ }
+}

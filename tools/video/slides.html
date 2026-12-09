@@ -1,0 +1,107 @@
+<!doctype html>
+<html data-lang="es"><head><meta charset="utf-8">
+<style>
+:root{--bg:#0d1117;--ink:#e6edf3;--mute:#8b98a9;--acc:#7c9cff;--acc2:#39d0b4;--gold:#f2c14e;--violet:#c792ea;--mono:"JetBrains Mono",ui-monospace,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;background:var(--bg);color:var(--ink);font-family:"Noto Sans",system-ui,sans-serif;overflow:hidden}
+html[data-lang=en] [lang=es],html[data-lang=es] [lang=en]{display:none}
+body::before{content:'';position:absolute;inset:0;background:radial-gradient(1200px 700px at 85% 10%,rgba(124,156,255,.16),transparent 60%),radial-gradient(900px 600px at 5% 95%,rgba(57,208,180,.13),transparent 60%)}
+section{display:none;position:absolute;inset:0;padding:100px 150px 210px;flex-direction:column;justify-content:center}
+section.on{display:flex}
+section>*{position:relative}
+.kick{font:700 26px var(--mono);letter-spacing:.2em;color:var(--acc2);text-transform:uppercase;margin-bottom:30px}
+h1{font-size:132px;line-height:1.02;margin:0;letter-spacing:-.04em;font-weight:800}
+h1 b{color:var(--acc2)}
+h2{font-size:78px;line-height:1.08;margin:0 0 34px;letter-spacing:-.02em;font-weight:800;max-width:1550px}
+h2 em{font-style:normal;color:var(--gold)}
+p{font-size:38px;line-height:1.4;color:#c6cbe2;max-width:1450px;margin:0 0 18px}
+.big{font:800 128px var(--mono);color:var(--gold);text-shadow:0 0 50px rgba(242,193,78,.35);margin:10px 0 24px}
+.big sup{font-size:.5em}
+.url{font:700 48px var(--mono);color:var(--gold);margin-top:34px}
+.tags{display:flex;gap:16px;margin-top:34px;flex-wrap:wrap}
+.tags span{font:600 26px var(--mono);border:1px solid #2a3550;border-radius:999px;padding:10px 22px;color:#c6cbe2;background:#121a28}
+.code{font:500 30px/1.5 var(--mono);background:#0a0e14;border:1px solid #263246;border-radius:20px;padding:26px 34px;white-space:pre;color:#e6edf3}
+.k{color:#c792ea;font-weight:700}.g{color:#39d0b4;font-weight:700}.q{color:#f2c14e}.o{color:#ff6b7a;font-weight:700}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
+.hero{width:100%;border-radius:24px;border:1px solid #263246;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:20px}
+.grid div{border:1px solid #263246;background:#121a28;border-radius:20px;padding:22px 24px}
+.grid b{display:block;font:800 58px var(--mono);color:var(--acc2)}
+.grid span{font-size:26px;color:var(--mute)}
+</style></head>
+<body>
+
+<section id="title">
+  <div class="kick">learnUVL · <span lang="es">curso interactivo</span><span lang="en">interactive course</span></div>
+  <h1>Universal<br>Variability <b>Language</b></h1>
+  <p style="margin-top:36px" lang="es">Modelos de características, de cero a dominarlos. Para ingenieros.</p>
+  <p style="margin-top:36px" lang="en">Feature models, from zero to mastery. For engineers.</p>
+  <div class="tags"><span>UVL</span><span>feature models</span><span>SAT / #SAT</span><span>ES · EN</span><span>MIT</span></div>
+</section>
+
+<section id="uvl">
+  <div class="split">
+    <div>
+      <div class="kick" lang="es">El formato estándar</div><div class="kick" lang="en">The standard format</div>
+      <h2 lang="es">Un modelo de características <em>en texto</em></h2>
+      <h2 lang="en">A feature model <em>as text</em></h2>
+      <p lang="es">Indentado, legible, versionable en git. Lo entienden flamapy, FeatureIDE, UVLHub y countless.</p>
+      <p lang="en">Indented, readable, versioned in git. Understood by flamapy, FeatureIDE, UVLHub and countless.</p>
+    </div>
+<div class="code"><span class="k">features</span>
+    Car
+        <span class="g">mandatory</span>
+            Engine
+                <span class="g">alternative</span>
+                    Petrol
+                    Electric
+        <span class="g">optional</span>
+            <span class="q">"Tow bar"</span>
+<span class="k">constraints</span>
+    Electric <span class="o">=&gt;</span> <span class="o">!</span><span class="q">"Tow bar"</span></div>
+  </div>
+</section>
+
+<section id="course">
+  <div class="kick" lang="es">Qué incluye</div><div class="kick" lang="en">What's inside</div>
+  <h2 lang="es">Aprender <em>haciendo</em>, en el navegador</h2>
+  <h2 lang="en">Learn <em>by doing</em>, in your browser</h2>
+  <div class="grid">
+    <div><b>11</b><span lang="es">lecciones</span><span lang="en">lessons</span></div>
+    <div><b>{LABS}</b><span lang="es">laboratorios vivos</span><span lang="en">live labs</span></div>
+    <div><b>{EX}</b><span lang="es">ejercicios autocorregidos</span><span lang="en">auto-checked exercises</span></div>
+    <div><b>{QZ}</b><span lang="es">preguntas de test</span><span lang="en">quiz questions</span></div>
+  </div>
+  <p style="margin-top:40px" lang="es">Diagrama FODA · configurador con propagación · conteo exacto · análisis · CNF y DIMACS · playground · chuleta · examen.</p>
+  <p style="margin-top:40px" lang="en">FODA diagram · configurator with propagation · exact counting · analysis · CNF and DIMACS · playground · cheat sheet · exam.</p>
+</section>
+
+<section id="countless">
+  <div class="split">
+    <div>
+      <div class="kick" lang="es">La antesala de countless</div><div class="kick" lang="en">The prequel to countless</div>
+      <h2 lang="es">¿Cuántas configuraciones?</h2>
+      <h2 lang="en">How many configurations?</h2>
+      <div class="big">10<sup>1534</sup></div>
+      <p lang="es">18.616 features de automoción, contadas exactamente en 0,3 s con un circuito d-DNNF.</p>
+      <p lang="en">18,616 automotive features, counted exactly in 0.3 s with a d-DNNF circuit.</p>
+    </div>
+    <img class="hero" src="hero.jpg" alt="">
+  </div>
+</section>
+
+<section id="cta">
+  <div class="kick">open source · MIT</div>
+  <h1>learn<b>UVL</b></h1>
+  <div class="url">juaquicar.github.io/learn-uvl</div>
+  <div class="tags"><span>github.com/juaquicar/learn-uvl</span><span>→ countless</span></div>
+</section>
+
+<script>
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.lang = q.get('lang') || 'es';
+const facts = JSON.parse(q.get('facts') || '{}');
+for (const el of document.querySelectorAll('b,h2,p')) for (const [k, v] of Object.entries(facts)) el.innerHTML = el.innerHTML.replace('{' + k + '}', v);
+document.getElementById(q.get('s') || 'title').classList.add('on');
+</script>
+</body></html>

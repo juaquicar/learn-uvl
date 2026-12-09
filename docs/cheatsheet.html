@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat sheet — learnUVL</title>
+<meta name="description" content="One-page printable reference of the Universal Variability Language (UVL): structure, keywords, groups, constraints, attributes, types, cardinalities, levels, imports, analysis operations, CNF and DIMACS.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/uvl.js"></script>
+<script src="assets/ui.js"></script>
+<style>
+.cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; justify-content: space-between; }
+.cs-head h1 { margin: .1em 0; }
+.cs-grid { columns: 2 460px; column-gap: 18px; }
+.cs { break-inside: avoid; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 18px; display: inline-block; width: 100%; }
+.cs h2 { font-size: 1.08rem; margin: 0 0 .5em; padding: 0; border: 0; color: var(--acc2); }
+.cs h3 { font-size: .95rem; margin: .8em 0 .3em; }
+.cs p, .cs li { font-size: .9rem; margin: .3em 0; }
+.cs ul { padding-left: 1.2em; margin: .3em 0; }
+.cs table { font-size: .84rem; margin: .4em 0; width: 100%; }
+.cs th, .cs td { padding: 4px 6px; }
+.cs pre.code { font-size: 12px; margin: .5em 0; }
+.foda { font: 700 1.05rem var(--mono); color: var(--gold); white-space: nowrap; }
+.cs-print { margin-left: auto; }
+@media print {
+  html, html.light {
+    --bg: #ffffff; --bg2: #ffffff; --bg3: #f1f3f6; --line: #c9ced8; --fg: #111111; --mute: #444b55; --dim: #6b7280;
+    --acc: #2b4bd8; --acc2: #0b7a66; --gold: #8a6100; --red: #b4232f; --green: #15803d; --violet: #6d28d9; --orange: #b45309;
+  }
+  body { background: #fff !important; color: #111 !important; font-size: 10.5pt; }
+  .topbar, .progressbar, .footer, .copy, .cs-print, .tb-btn { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .cs-grid { columns: 2; column-gap: 10px; }
+  .cs { border: 1px solid #bbb; border-radius: 6px; padding: 6px 8px; margin: 0 0 8px; box-shadow: none; }
+  pre.code { background: #f6f7f9 !important; color: #111 !important; border: 1px solid #ccc; white-space: pre-wrap; }
+  a { color: #111; text-decoration: none; }
+  table, th, td { border-color: #bbb !important; }
+  th { background: #eef0f3 !important; color: #111 !important; }
+  @page { margin: 12mm; }
+}
+</style>
+</head>
+<body data-page="cheatsheet">
+<main class="wrap">
+<div class="cs-head">
+<div>
+<div class="kicker"><span class="es">Referencia rápida</span><span class="en">Quick reference</span></div>
+<h1><span class="es">Chuleta de UVL</span><span class="en">UVL cheat sheet</span></h1>
+</div>
+<button class="btn cs-print" onclick="window.print()"><span class="es">🖨 Imprimir / PDF</span><span class="en">🖨 Print / PDF</span></button>
+</div>
+<p class="lead" style="margin-top:.2em"><span class="es">Todo UVL en una página: sintaxis oficial, semántica, niveles del lenguaje y operaciones de análisis. Imprime con el botón (se imprime en colores claros y en el idioma activo).</span><span class="en">All of UVL on one page: official syntax, semantics, language levels and analysis operations. Print with the button (it prints in light colours and in the active language).</span></p>
+
+<div class="cs-grid">
+
+<section class="cs">
+<h2><span class="es">1 · Estructura de un fichero</span><span class="en">1 · File structure</span></h2>
+<pre class="code uvl">
+namespace Shop                 // optional: model name
+
+include                        // optional: levels
+    Arithmetic.aggregate-function
+
+imports                        // optional: submodels
+    payment.Payment as pay
+
+features                       // exactly one root
+    Shop {abstract}
+        mandatory
+            Catalog
+            pay.Payment        // root of an imported model
+        optional
+            Search {price 50}
+
+constraints                    // optional
+    Search => Catalog
+    sum(price) &lt; 500
+</pre>
+<ul>
+<li><span class="es">Las secciones van en este orden; solo <code>features</code> es imprescindible en la práctica.</span><span class="en">Sections go in this order; only <code>features</code> is essential in practice.</span></li>
+<li><span class="es">La jerarquía se expresa con <b>indentación</b> (tabulador o espacios, de forma coherente): feature → palabra de grupo → hijos.</span><span class="en">Hierarchy is expressed by <b>indentation</b> (tab or spaces, consistently): feature → group keyword → children.</span></li>
+<li><span class="es">Comentarios: <code>// línea</code> y <code>/* bloque */</code>.</span><span class="en">Comments: <code>// line</code> and <code>/* block */</code>.</span></li>
+<li><span class="es">Nombres con espacios o símbolos entre comillas dobles: <code>"Tow bar"</code>. Cadenas de texto entre comillas simples: <code>'ACME'</code>.</span><span class="en">Names with spaces or symbols in double quotes: <code>"Tow bar"</code>. Text strings in single quotes: <code>'ACME'</code>.</span></li>
+<li><span class="es">Los nombres de feature son únicos en el modelo.</span><span class="en">Feature names are unique in the model.</span></li>
+</ul>
+</section>
+
+<section class="cs">
+<h2><span class="es">2 · Palabras clave</span><span class="en">2 · Keywords</span></h2>
+<table>
+<tr><th><span class="es">Palabra</span><span class="en">Keyword</span></th><th><span class="es">Uso</span><span class="en">Use</span></th></tr>
+<tr><td><code>namespace</code></td><td><span class="es">Nombre del modelo (usado al importarlo).</span><span class="en">Model name (used when importing it).</span></td></tr>
+<tr><td><code>include</code></td><td><span class="es">Declara los niveles de lenguaje que usa el modelo.</span><span class="en">Declares the language levels the model uses.</span></td></tr>
+<tr><td><code>imports</code>, <code>as</code></td><td><span class="es">Importa submodelos con un alias.</span><span class="en">Imports submodels with an alias.</span></td></tr>
+<tr><td><code>features</code></td><td><span class="es">Abre el árbol de features.</span><span class="en">Opens the feature tree.</span></td></tr>
+<tr><td><code>mandatory</code> <code>optional</code> <code>alternative</code> <code>or</code></td><td><span class="es">Tipos de grupo (o <code>[n..m]</code>).</span><span class="en">Group kinds (or <code>[n..m]</code>).</span></td></tr>
+<tr><td><code>cardinality</code></td><td><span class="es">Cardinalidad de feature (clones): <code>F cardinality [1..*]</code>.</span><span class="en">Feature cardinality (clones): <code>F cardinality [1..*]</code>.</span></td></tr>
+<tr><td><code>constraints</code></td><td><span class="es">Abre la sección de restricciones cross-tree.</span><span class="en">Opens the cross-tree constraints section.</span></td></tr>
+<tr><td><code>constraint</code></td><td><span class="es">Restricción dentro de un atributo: <code>{constraint A =&gt; B}</code>.</span><span class="en">Constraint inside an attribute: <code>{constraint A =&gt; B}</code>.</span></td></tr>
+<tr><td><code>Boolean</code> <code>Integer</code> <code>Real</code> <code>String</code></td><td><span class="es">Tipos de feature (por defecto, <code>Boolean</code>).</span><span class="en">Feature types (default <code>Boolean</code>).</span></td></tr>
+<tr><td><code>true</code> <code>false</code></td><td><span class="es">Constantes booleanas.</span><span class="en">Boolean constants.</span></td></tr>
+<tr><td><code>sum</code> <code>avg</code> <code>len</code> <code>floor</code> <code>ceil</code></td><td><span class="es">Funciones (agregados, cadenas, redondeo).</span><span class="en">Functions (aggregates, strings, rounding).</span></td></tr>
+</table>
+<p><span class="es"><b>No existen</b> las palabras <code>requires</code> ni <code>excludes</code>: se escriben <code>A =&gt; B</code> y <code>!(A &amp; B)</code>.</span><span class="en"><b>There are no</b> <code>requires</code> or <code>excludes</code> keywords: write <code>A =&gt; B</code> and <code>!(A &amp; B)</code>.</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">3 · Grupos: símbolos, lógica y conteo</span><span class="en">3 · Groups: symbols, logic and counting</span></h2>
+<p><span class="es">P = padre, C<sub>i</sub> = hijos, #C<sub>i</sub> = configuraciones del subárbol de C<sub>i</sub> con C<sub>i</sub> seleccionada. Toda relación incluye además C<sub>i</sub> ⇒ P. Fórmulas de conteo válidas sin restricciones cross-tree.</span><span class="en">P = parent, C<sub>i</sub> = children, #C<sub>i</sub> = configurations of C<sub>i</sub>'s subtree with C<sub>i</sub> selected. Every relation also includes C<sub>i</sub> ⇒ P. Counting formulas hold without cross-tree constraints.</span></p>
+<table>
+<tr><th><span class="es">Grupo</span><span class="en">Group</span></th><th>FODA</th><th><span class="es">Lógica (con P)</span><span class="en">Logic (given P)</span></th><th><span class="es">Conteo bajo P</span><span class="en">Count under P</span></th></tr>
+<tr><td><code>mandatory</code></td><td class="foda">●</td><td>P ⇔ C<sub>i</sub></td><td>∏ #C<sub>i</sub></td></tr>
+<tr><td><code>optional</code></td><td class="foda">○</td><td>C<sub>i</sub> ⇒ P</td><td>∏ (#C<sub>i</sub> + 1)</td></tr>
+<tr><td><code>alternative</code></td><td class="foda">⌒ <small><span class="es">vacío</span><span class="en">hollow</span></small></td><td><span class="es">exactamente uno</span><span class="en">exactly one</span></td><td>Σ #C<sub>i</sub></td></tr>
+<tr><td><code>or</code></td><td class="foda">⌒ <small><span class="es">relleno</span><span class="en">filled</span></small></td><td><span class="es">al menos uno</span><span class="en">at least one</span></td><td>∏ (#C<sub>i</sub> + 1) − 1</td></tr>
+<tr><td><code>[n..m]</code></td><td class="foda">⟨n..m⟩</td><td><span class="es">entre n y m</span><span class="en">between n and m</span></td><td>Σ<sub>k=n..m</sub> e<sub>k</sub>(#C<sub>1</sub>,…)</td></tr>
+</table>
+<p><span class="es">e<sub>k</sub> = suma de los productos de todos los subconjuntos de k hijos. Con hojas (#C<sub>i</sub> = 1): optional → 2<sup>k</sup>, alternative → k, or → 2<sup>k</sup> − 1, [n..m] → Σ C(k, j). Una feature puede tener varios grupos.</span><span class="en">e<sub>k</sub> = sum of the products over every subset of k children. With leaves (#C<sub>i</sub> = 1): optional → 2<sup>k</sup>, alternative → k, or → 2<sup>k</sup> − 1, [n..m] → Σ C(k, j). A feature may have several groups.</span></p>
+<pre class="code uvl">
+Car
+    mandatory          // ● each child always with Car
+        Engine
+            alternative    // exactly one
+                Petrol
+                Electric
+    optional           // ○ free
+        Radio
+            or             // at least one
+                FM
+                DAB
+    [1..2]             // between 1 and 2
+        Red
+        Blue
+        Green
+</pre>
+<p><span class="es">Equivalencias: <code>alternative</code> = <code>[1..1]</code>; <code>or</code> = <code>[1..*]</code>; <code>[n]</code> = <code>[n..n]</code>. La raíz siempre está seleccionada.</span><span class="en">Equivalences: <code>alternative</code> = <code>[1..1]</code>; <code>or</code> = <code>[1..*]</code>; <code>[n]</code> = <code>[n..n]</code>. The root is always selected.</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">4 · Restricciones</span><span class="en">4 · Constraints</span></h2>
+<table>
+<tr><th><span class="es">Prec.</span><span class="en">Prec.</span></th><th><span class="es">Operador</span><span class="en">Operator</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th><th>CNF</th></tr>
+<tr><td>1</td><td><code>!A</code></td><td><span class="es">no</span><span class="en">not</span></td><td>¬A</td></tr>
+<tr><td>2</td><td><code>A &amp; B</code></td><td><span class="es">y</span><span class="en">and</span></td><td>(A) (B)</td></tr>
+<tr><td>3</td><td><code>A | B</code></td><td><span class="es">o (inclusivo)</span><span class="en">or (inclusive)</span></td><td>(A ∨ B)</td></tr>
+<tr><td>4</td><td><code>A =&gt; B</code></td><td><span class="es">implica</span><span class="en">implies</span></td><td>(¬A ∨ B)</td></tr>
+<tr><td>5</td><td><code>A &lt;=&gt; B</code></td><td><span class="es">equivale</span><span class="en">iff</span></td><td>(¬A ∨ B)(A ∨ ¬B)</td></tr>
+</table>
+<p><span class="es">1 = la que más liga. Los binarios asocian a la izquierda: <code>A =&gt; B =&gt; C</code> es <code>(A =&gt; B) =&gt; C</code>. Ante la duda, paréntesis. Los términos aritméticos ligan más que las comparaciones y estas más que los operadores booleanos.</span><span class="en">1 = binds tightest. Binary operators are left-associative: <code>A =&gt; B =&gt; C</code> is <code>(A =&gt; B) =&gt; C</code>. When in doubt, parenthesise. Arithmetic terms bind tighter than comparisons, which bind tighter than Boolean operators.</span></p>
+<table>
+<tr><th><span class="es">Patrón</span><span class="en">Pattern</span></th><th>UVL</th></tr>
+<tr><td><span class="es">A requiere B</span><span class="en">A requires B</span></td><td><code>A =&gt; B</code></td></tr>
+<tr><td><span class="es">A excluye B</span><span class="en">A excludes B</span></td><td><code>!(A &amp; B)</code> · <code>A =&gt; !B</code></td></tr>
+<tr><td><span class="es">A requiere B o C</span><span class="en">A requires B or C</span></td><td><code>A =&gt; B | C</code></td></tr>
+<tr><td><span class="es">A y B requieren C</span><span class="en">A and B require C</span></td><td><code>A &amp; B =&gt; C</code></td></tr>
+<tr><td><span class="es">van juntas</span><span class="en">go together</span></td><td><code>A &lt;=&gt; B</code></td></tr>
+<tr><td><span class="es">a lo sumo una de A, B</span><span class="en">at most one of A, B</span></td><td><code>!(A &amp; B)</code></td></tr>
+</table>
+<p><span class="es">Comparaciones: <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code>. Aritmética: <code>+</code> <code>-</code> <code>*</code> <code>/</code>.</span><span class="en">Comparisons: <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code>. Arithmetic: <code>+</code> <code>-</code> <code>*</code> <code>/</code>.</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">5 · Atributos y tipos de valor</span><span class="en">5 · Attributes and value kinds</span></h2>
+<pre class="code uvl">
+CPU {abstract}
+    alternative
+        i5 {price 200, cores 4, vendor 'Intel'}
+        i7 {price 350, cores 8, tags ['fast', 'hot'], meta {year 2024}}
+        M2 {price 400, constraint !GPU}
+</pre>
+<table>
+<tr><th><span class="es">Tipo de valor</span><span class="en">Value kind</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th></tr>
+<tr><td><span class="es">sin valor (bandera = true)</span><span class="en">no value (flag = true)</span></td><td><code>{abstract}</code></td></tr>
+<tr><td><span class="es">booleano</span><span class="en">Boolean</span></td><td><code>{tested true}</code></td></tr>
+<tr><td><span class="es">número (entero o real)</span><span class="en">number (integer or real)</span></td><td><code>{price 9.99}</code></td></tr>
+<tr><td><span class="es">cadena</span><span class="en">string</span></td><td><code>{owner 'Ana'}</code></td></tr>
+<tr><td><span class="es">vector</span><span class="en">vector</span></td><td><code>{ports [80, 443]}</code></td></tr>
+<tr><td><span class="es">atributos anidados</span><span class="en">nested attributes</span></td><td><code>{meta {a 1, b 'x'}}</code></td></tr>
+<tr><td><span class="es">restricción(es) adjunta(s)</span><span class="en">attached constraint(s)</span></td><td><code>{constraint A =&gt; B}</code> · <code>{constraints [A, !B]}</code></td></tr>
+</table>
+<p><span class="es"><code>abstract</code>: la feature solo estructura el árbol y no corresponde a código. Se referencian como <code>Feature.attr</code> (p. ej. <code>i5.cores == 4</code>) o, en agregados, por nombre (<code>sum(price)</code>).</span><span class="en"><code>abstract</code>: the feature only structures the tree and maps to no code. Reference them as <code>Feature.attr</code> (e.g. <code>i5.cores == 4</code>) or, in aggregates, by name (<code>sum(price)</code>).</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">6 · Features tipadas y cardinalidad de feature</span><span class="en">6 · Typed features and feature cardinality</span></h2>
+<pre class="code uvl">
+include
+    Type
+    Arithmetic.feature-cardinality
+
+features
+    Server
+        mandatory
+            Integer Cores
+            String Hostname
+            Real Load
+            Disk cardinality [1..4]
+        optional
+            Boolean Backup       // same as plain Backup
+            Replica cardinality [0..*]
+
+constraints
+    Cores &gt;= 2
+    len(Hostname) &lt;= 16
+</pre>
+<ul>
+<li><span class="es"><b>Tipo</b> antes del nombre: <code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code> (por defecto). Una feature tipada tiene un valor además de estar presente o no.</span><span class="en"><b>Type</b> before the name: <code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code> (default). A typed feature has a value besides being present or not.</span></li>
+<li><span class="es"><b>Cardinalidad de feature</b> después del nombre: <code>F cardinality [n..m]</code>, con <code>*</code> = sin límite. Indica cuántas instancias (clones) de F y su subárbol puede haber.</span><span class="en"><b>Feature cardinality</b> after the name: <code>F cardinality [n..m]</code>, with <code>*</code> = unbounded. It states how many instances (clones) of F and its subtree there may be.</span></li>
+<li><span class="es">Las herramientas booleanas (y el conteo) abstraen ambas cosas a presente/ausente.</span><span class="en">Boolean tools (and counting) abstract both to present/absent.</span></li>
+</ul>
+</section>
+
+<section class="cs">
+<h2><span class="es">7 · Aritmética y funciones</span><span class="en">7 · Arithmetic and functions</span></h2>
+<table>
+<tr><th><span class="es">Expresión</span><span class="en">Expression</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th></tr>
+<tr><td><code>sum(price) &lt; 800</code></td><td><span class="es">suma de <code>price</code> de las features seleccionadas</span><span class="en">sum of <code>price</code> over the selected features</span></td></tr>
+<tr><td><code>sum(CPU, price)</code></td><td><span class="es">solo en el subárbol de <code>CPU</code></span><span class="en">only within <code>CPU</code>'s subtree</span></td></tr>
+<tr><td><code>avg(weight) &gt; 2</code></td><td><span class="es">media de las seleccionadas</span><span class="en">average over the selected ones</span></td></tr>
+<tr><td><code>len(Hostname) &lt;= 16</code></td><td><span class="es">longitud de una cadena</span><span class="en">length of a string</span></td></tr>
+<tr><td><code>floor(x)</code> · <code>ceil(x)</code></td><td><span class="es">redondeo hacia abajo / arriba</span><span class="en">round down / up</span></td></tr>
+<tr><td><code>Cores * 2 + 1 &gt; Threads</code></td><td><span class="es">aritmética sobre features tipadas</span><span class="en">arithmetic over typed features</span></td></tr>
+<tr><td><code>i7.price - i5.price == 150</code></td><td><span class="es">aritmética sobre atributos</span><span class="en">arithmetic over attributes</span></td></tr>
+</table>
+</section>
+
+<section class="cs">
+<h2><span class="es">8 · Niveles de lenguaje e <code>include</code></span><span class="en">8 · Language levels and <code>include</code></span></h2>
+<table>
+<tr><th><span class="es">Nivel</span><span class="en">Level</span></th><th><span class="es">Añade</span><span class="en">Adds</span></th></tr>
+<tr><td><code>Boolean</code></td><td><span class="es">árbol, grupos, restricciones booleanas, atributos</span><span class="en">tree, groups, Boolean constraints, attributes</span></td></tr>
+<tr><td><code>Boolean.group-cardinality</code></td><td><span class="es">grupos <code>[n..m]</code></span><span class="en"><code>[n..m]</code> groups</span></td></tr>
+<tr><td><code>Arithmetic</code></td><td><span class="es">comparaciones y <code>+ - * /</code> en restricciones</span><span class="en">comparisons and <code>+ - * /</code> in constraints</span></td></tr>
+<tr><td><code>Arithmetic.feature-cardinality</code></td><td><code>F cardinality [n..m]</code></td></tr>
+<tr><td><code>Arithmetic.aggregate-function</code></td><td><code>sum</code>, <code>avg</code></td></tr>
+<tr><td><code>Type</code></td><td><span class="es">features tipadas <code>Integer Real String</code></span><span class="en">typed features <code>Integer Real String</code></span></td></tr>
+<tr><td><code>Type.string-constraints</code></td><td><span class="es">restricciones sobre cadenas (<code>len</code>, comparación)</span><span class="en">string constraints (<code>len</code>, comparison)</span></td></tr>
+</table>
+<pre class="code uvl">
+include
+    Boolean.*                      // all Boolean minors
+    Arithmetic.aggregate-function  // one minor level
+    Type                           // major level
+</pre>
+<p><span class="es">Jerarquía mayor: Boolean ⊂ Arithmetic ⊂ Type. Declarar los niveles permite a una herramienta rechazar de forma limpia lo que no soporta.</span><span class="en">Major hierarchy: Boolean ⊂ Arithmetic ⊂ Type. Declaring levels lets a tool cleanly reject what it does not support.</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">9 · Namespaces e imports</span><span class="en">9 · Namespaces and imports</span></h2>
+<pre class="code uvl">
+// file: engine.uvl
+namespace Engine
+features
+    Engine
+        alternative
+            Petrol
+            Electric
+
+// file: car.uvl
+namespace Car
+imports
+    Engine as eng
+features
+    Car
+        mandatory
+            eng.Engine
+constraints
+    eng.Electric => !"Tow bar"
+</pre>
+<ul>
+<li><span class="es">El nombre importado es el <code>namespace</code> del submodelo, con puntos para la ruta: <code>sub.dir.Model as M</code>.</span><span class="en">The imported name is the submodel's <code>namespace</code>, with dots for the path: <code>sub.dir.Model as M</code>.</span></li>
+<li><span class="es">Las features importadas se usan como <code>alias.Feature</code>; la raíz del submodelo se cuelga en el árbol como una feature más.</span><span class="en">Imported features are used as <code>alias.Feature</code>; the submodel's root hangs in the tree like any other feature.</span></li>
+<li><span class="es">Muchas herramientas (y el motor de este curso) parsean los imports pero no cargan los submodelos: fusiónalos para analizar.</span><span class="en">Many tools (and this course's engine) parse imports but do not load the submodels: merge them to analyse.</span></li>
+</ul>
+</section>
+
+<section class="cs">
+<h2><span class="es">10 · Operaciones de análisis</span><span class="en">10 · Analysis operations</span></h2>
+<table>
+<tr><th><span class="es">Operación</span><span class="en">Operation</span></th><th><span class="es">Definición</span><span class="en">Definition</span></th></tr>
+<tr><td><span class="es">Modelo vacío (void)</span><span class="en">Void model</span></td><td><span class="es">Ninguna configuración válida: #FM = 0 (FM insatisfacible).</span><span class="en">No valid configuration: #FM = 0 (FM unsatisfiable).</span></td></tr>
+<tr><td><span class="es">Feature core</span><span class="en">Core feature</span></td><td><span class="es">Está en todas las configuraciones: FM ∧ ¬F insatisfacible.</span><span class="en">In every configuration: FM ∧ ¬F unsatisfiable.</span></td></tr>
+<tr><td><span class="es">Feature muerta</span><span class="en">Dead feature</span></td><td><span class="es">No está en ninguna: FM ∧ F insatisfacible.</span><span class="en">In none: FM ∧ F unsatisfiable.</span></td></tr>
+<tr><td><span class="es">Falsa opcional</span><span class="en">False-optional</span></td><td><span class="es">Declarada opcional pero siempre presente cuando lo está su padre.</span><span class="en">Declared optional but always present whenever its parent is.</span></td></tr>
+<tr><td><span class="es">Conjunto atómico</span><span class="en">Atomic set</span></td><td><span class="es">Grupo de features que siempre aparecen juntas o no aparecen; se pueden tratar como una sola.</span><span class="en">Group of features that always appear together or not at all; they can be treated as one.</span></td></tr>
+<tr><td><span class="es">Comunalidad</span><span class="en">Commonality</span></td><td><span class="es">Fracción de configuraciones que contienen F: #(FM ∧ F) / #FM.</span><span class="en">Share of configurations containing F: #(FM ∧ F) / #FM.</span></td></tr>
+<tr><td><span class="es">Restricción redundante</span><span class="en">Redundant constraint</span></td><td><span class="es">Ya implicada por el resto: quitarla no cambia las configuraciones.</span><span class="en">Already implied by the rest: removing it leaves the configurations unchanged.</span></td></tr>
+<tr><td><span class="es">Configuración parcial</span><span class="en">Partial configuration</span></td><td><span class="es">Algunas features decididas; ¿se puede completar? ¿qué queda forzado?</span><span class="en">Some features decided; can it be completed? what becomes forced?</span></td></tr>
+<tr><td><span class="es">Conteo (#SAT)</span><span class="en">Counting (#SAT)</span></td><td><span class="es">Número exacto de configuraciones válidas.</span><span class="en">Exact number of valid configurations.</span></td></tr>
+<tr><td><span class="es">Muestreo uniforme</span><span class="en">Uniform sampling</span></td><td><span class="es">Configuraciones al azar, todas con probabilidad 1/#FM.</span><span class="en">Random configurations, all with probability 1/#FM.</span></td></tr>
+<tr><td><span class="es">Muestreo t-wise</span><span class="en">t-wise sampling</span></td><td><span class="es">Conjunto de configuraciones que cubre toda combinación válida de t features (con t = 2, <i>pairwise</i>).</span><span class="en">Set of configurations covering every valid combination of t features (t = 2: <i>pairwise</i>).</span></td></tr>
+</table>
+</section>
+
+<section class="cs">
+<h2><span class="es">11 · CNF y DIMACS</span><span class="en">11 · CNF and DIMACS</span></h2>
+<table>
+<tr><th><span class="es">Relación</span><span class="en">Relation</span></th><th><span class="es">Cláusulas</span><span class="en">Clauses</span></th></tr>
+<tr><td><span class="es">raíz R</span><span class="en">root R</span></td><td>(R)</td></tr>
+<tr><td><span class="es">hijo C de P</span><span class="en">child C of P</span></td><td>(¬C ∨ P)</td></tr>
+<tr><td>mandatory</td><td>(¬P ∨ C)</td></tr>
+<tr><td>or</td><td>(¬P ∨ C<sub>1</sub> ∨ … ∨ C<sub>k</sub>)</td></tr>
+<tr><td>alternative</td><td><span class="es">la de or + (¬C<sub>i</sub> ∨ ¬C<sub>j</sub>) por cada par</span><span class="en">the or clause + (¬C<sub>i</sub> ∨ ¬C<sub>j</sub>) for each pair</span></td></tr>
+<tr><td><code>[n..m]</code></td><td><span class="es">≤ m: cada subconjunto de m+1 tiene un falso; ≥ n: cada subconjunto de k−n+1 tiene un cierto (si P)</span><span class="en">≤ m: every subset of m+1 has a false one; ≥ n: every subset of k−n+1 has a true one (if P)</span></td></tr>
+<tr><td><code>A =&gt; B</code></td><td>(¬A ∨ B)</td></tr>
+<tr><td><span class="es">fórmula grande</span><span class="en">big formula</span></td><td><span class="es">Tseitin: v ⇔ subfórmula (equivalencia completa para conservar el conteo)</span><span class="en">Tseitin: v ⇔ subformula (full equivalence to preserve the count)</span></td></tr>
+</table>
+<pre class="code">
+c 1 Car
+c 2 Engine
+c 3 Radio
+p cnf 3 4
+1 0
+-2 1 0
+-1 2 0
+-3 1 0
+</pre>
+<p><span class="es"><code>c</code> = comentario (por convención, el nombre de cada variable); <code>p cnf V C</code> = cabecera con variables y cláusulas; cada cláusula es una línea de literales que acaba en <code>0</code>; <code>-2</code> = ¬Engine. Aquí: raíz Car, Engine obligatoria, Radio opcional.</span><span class="en"><code>c</code> = comment (by convention, the name of each variable); <code>p cnf V C</code> = header with variables and clauses; each clause is a line of literals ending in <code>0</code>; <code>-2</code> = ¬Engine. Here: root Car, mandatory Engine, optional Radio.</span></p>
+</section>
+
+<section class="cs">
+<h2><span class="es">12 · Errores frecuentes</span><span class="en">12 · Common errors</span></h2>
+<ul>
+<li><span class="es">Indentación incoherente (mezclar tabuladores y espacios) o hijos colgando directamente de una feature sin palabra de grupo.</span><span class="en">Inconsistent indentation (mixing tabs and spaces) or children hanging straight from a feature without a group keyword.</span></li>
+<li><span class="es">Escribir <code>requires</code>/<code>excludes</code>, <code>and</code>/<code>not</code>, <code>-&gt;</code> o <code>&amp;&amp;</code>: no son UVL. Usa <code>=&gt;</code>, <code>!</code>, <code>&amp;</code>, <code>|</code>.</span><span class="en">Writing <code>requires</code>/<code>excludes</code>, <code>and</code>/<code>not</code>, <code>-&gt;</code> or <code>&amp;&amp;</code>: not UVL. Use <code>=&gt;</code>, <code>!</code>, <code>&amp;</code>, <code>|</code>.</span></li>
+<li><span class="es">Nombres con espacios sin comillas dobles, o cadenas con comillas dobles en vez de simples.</span><span class="en">Names with spaces without double quotes, or strings in double instead of single quotes.</span></li>
+<li><span class="es">Referenciar en una restricción una feature que no existe (errata) o repetir un nombre de feature.</span><span class="en">Referencing a non-existent feature in a constraint (typo) or repeating a feature name.</span></li>
+<li><span class="es">Olvidar la precedencia: <code>A | B =&gt; C</code> es <code>(A | B) =&gt; C</code>; <code>!A &amp; B</code> es <code>(!A) &amp; B</code>.</span><span class="en">Forgetting precedence: <code>A | B =&gt; C</code> is <code>(A | B) =&gt; C</code>; <code>!A &amp; B</code> is <code>(!A) &amp; B</code>.</span></li>
+<li><span class="es">Restricciones que hacen el modelo vacío o crean features muertas o falsas opcionales: analiza tras cada cambio.</span><span class="en">Constraints that make the model void or create dead or false-optional features: analyse after every change.</span></li>
+<li><span class="es">Usar tipos, aritmética o cardinalidades sin declarar el nivel en <code>include</code>.</span><span class="en">Using types, arithmetic or cardinalities without declaring the level in <code>include</code>.</span></li>
+<li><span class="es">Un <code>[n..m]</code> imposible (n mayor que el número de hijos): el padre queda muerto.</span><span class="en">An impossible <code>[n..m]</code> (n larger than the number of children): the parent becomes dead.</span></li>
+</ul>
+</section>
+
+<section class="cs">
+<h2><span class="es">13 · Glosario ES / EN</span><span class="en">13 · Glossary ES / EN</span></h2>
+<table>
+<tr><th>ES</th><th>EN</th><th><span class="es">Qué es</span><span class="en">What it is</span></th></tr>
+<tr><td>característica</td><td>feature</td><td><span class="es">opción visible que distingue productos</span><span class="en">visible option that distinguishes products</span></td></tr>
+<tr><td>modelo de características</td><td>feature model</td><td><span class="es">árbol + restricciones</span><span class="en">tree + constraints</span></td></tr>
+<tr><td>configuración (parcial)</td><td>(partial) configuration</td><td><span class="es">conjunto de features elegidas</span><span class="en">set of chosen features</span></td></tr>
+<tr><td>línea de productos</td><td>product line (SPL)</td><td><span class="es">familia de productos con base común</span><span class="en">family of products with a common base</span></td></tr>
+<tr><td>obligatoria / opcional</td><td>mandatory / optional</td><td><span class="es">tipos de relación padre-hijo</span><span class="en">parent-child relation kinds</span></td></tr>
+<tr><td>alternativa / grupo or</td><td>alternative / or group</td><td><span class="es">exactamente uno / al menos uno</span><span class="en">exactly one / at least one</span></td></tr>
+<tr><td>restricción cross-tree</td><td>cross-tree constraint</td><td><span class="es">regla entre ramas</span><span class="en">rule across branches</span></td></tr>
+<tr><td>feature abstracta</td><td>abstract feature</td><td><span class="es">solo estructura, sin código</span><span class="en">structure only, no code</span></td></tr>
+<tr><td>feature muerta / core</td><td>dead / core feature</td><td><span class="es">en ninguna / en todas</span><span class="en">in none / in all</span></td></tr>
+<tr><td>falsa opcional</td><td>false-optional</td><td><span class="es">opcional pero siempre presente</span><span class="en">optional but always present</span></td></tr>
+<tr><td>conjunto atómico</td><td>atomic set</td><td><span class="es">features inseparables</span><span class="en">inseparable features</span></td></tr>
+<tr><td>comunalidad</td><td>commonality</td><td><span class="es">% de configuraciones con F</span><span class="en">% of configurations with F</span></td></tr>
+<tr><td>conteo de modelos</td><td>model counting (#SAT)</td><td><span class="es">número de soluciones</span><span class="en">number of solutions</span></td></tr>
+<tr><td>muestreo uniforme</td><td>uniform sampling</td><td><span class="es">todas con igual probabilidad</span><span class="en">all equally likely</span></td></tr>
+<tr><td>compilación de conocimiento</td><td>knowledge compilation</td><td><span class="es">compilar una vez, consultar muchas</span><span class="en">compile once, query many</span></td></tr>
+<tr><td>nivel de lenguaje</td><td>language level</td><td><span class="es">Boolean / Arithmetic / Type</span><span class="en">Boolean / Arithmetic / Type</span></td></tr>
+<tr><td>espacio del problema / solución</td><td>problem / solution space</td><td><span class="es">qué se elige / cómo se implementa</span><span class="en">what is chosen / how it is built</span></td></tr>
+</table>
+</section>
+
+</div>
+</main>
+</body>
+</html>

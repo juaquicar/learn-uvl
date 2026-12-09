@@ -1,0 +1,15 @@
+name: test
+on: [push, pull_request]
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Engine unit tests
+        run: node tests/engine.test.js
+      - name: Counter equals brute force on random models
+        run: node tests/fuzz.js
+      - name: Example models parse and count
+        run: node tests/smoke.mjs docs/examples/*.uvl

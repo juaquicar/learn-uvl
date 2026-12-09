@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 · Variability and product lines — learnUVL</title>
+<meta name="description" content="Why configurable software needs a model: variability, software product lines, combinatorial explosion and the birth of UVL.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+</head>
+<body data-page="lesson" data-lesson="01-variability">
+<main>
+<div class="kicker">Lección 01 · Lesson 01</div>
+<h1><span class="es">Variabilidad y líneas de producto</span><span class="en">Variability and product lines</span></h1>
+<p class="lead"><span class="es">Casi todo el software que usas es configurable. Antes de escribir una sola línea de UVL conviene entender qué problema resuelve: describir, de forma exacta y procesable por máquina, <em>todas</em> las variantes válidas de un sistema.</span><span class="en">Almost all the software you use is configurable. Before writing a single line of UVL it pays to understand the problem it solves: describing, exactly and in a machine-readable way, <em>every</em> valid variant of a system.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Qué es la variabilidad y por qué crece de forma exponencial.</span><span class="en">What variability is and why it grows exponentially.</span></li>
+<li><span class="es">Qué es una línea de productos software (SPL) y sus dos procesos: ingeniería del dominio y de la aplicación.</span><span class="en">What a software product line (SPL) is and its two processes: domain and application engineering.</span></li>
+<li><span class="es">Qué es una <em>feature</em>, una <em>configuración</em> y un <em>modelo de características</em>.</span><span class="en">What a <em>feature</em>, a <em>configuration</em> and a <em>feature model</em> are.</span></li>
+<li><span class="es">De dónde viene UVL y por qué se ha convertido en el formato de intercambio de la comunidad.</span><span class="en">Where UVL comes from and why it became the community's exchange format.</span></li>
+</ul></div>
+
+<h2 id="everywhere"><span class="es">La variabilidad está en todas partes</span><span class="en">Variability is everywhere</span></h2>
+<p><span class="es">Un coche se pide con motor de gasolina, diésel o eléctrico; con o sin enganche; con radio FM, DAB o Bluetooth. El kernel de Linux se compila eligiendo entre más de 15.000 opciones de <code>Kconfig</code>. Un router, un ERP, un framework de entrenamiento de redes neuronales, una imagen de Docker, un pipeline de CI… todos ofrecen opciones que se combinan.</span><span class="en">A car is ordered with a petrol, diesel or electric engine; with or without a tow bar; with FM, DAB or Bluetooth radio. The Linux kernel is built by choosing among more than 15,000 <code>Kconfig</code> options. A router, an ERP, a neural-network training framework, a Docker image, a CI pipeline… all offer options that combine.</span></p>
+<p><span class="es">Llamamos <b>variabilidad</b> a la capacidad de un sistema de ser extendido, cambiado, personalizado o configurado para un contexto concreto. El reto no es que haya opciones, sino que <b>las opciones tienen reglas</b>: el motor eléctrico no admite enganche, DAB necesita radio, el driver X requiere el subsistema Y…</span><span class="en">We call <b>variability</b> the ability of a system to be extended, changed, customised or configured for a specific context. The challenge is not that options exist but that <b>options have rules</b>: an electric engine does not allow a tow bar, DAB needs a radio, driver X requires subsystem Y…</span></p>
+
+<table>
+<tr><th><span class="es">Sistema</span><span class="en">System</span></th><th><span class="es">Opciones (features)</span><span class="en">Options (features)</span></th><th><span class="es">Configuraciones válidas</span><span class="en">Valid configurations</span></th></tr>
+<tr><td><span class="es">Coche de juguete (este curso)</span><span class="en">Toy car (this course)</span></td><td>13</td><td>240</td></tr>
+<tr><td><span class="es">Impresora (SoftVarE)</span><span class="en">Printer (SoftVarE)</span></td><td>172</td><td>≈ 2.3 × 10<sup>27</sup></td></tr>
+<tr><td>BusyBox</td><td>631</td><td>≈ 3.6 × 10<sup>141</sup></td></tr>
+<tr><td><span class="es">Línea de automoción real</span><span class="en">Real automotive product line</span></td><td>18,616</td><td>≈ 1.7 × 10<sup>1534</sup></td></tr>
+</table>
+<p style="font-size:.9rem;color:var(--mute)"><span class="es">Cifras exactas calculadas con <a href="https://github.com/juaquicar/countless">countless</a> sobre modelos del benchmark SoftVarE. Las verás de nuevo en la lección 11.</span><span class="en">Exact figures computed with <a href="https://github.com/juaquicar/countless">countless</a> on models from the SoftVarE benchmark. You will meet them again in lesson 11.</span></p>
+
+<h2 id="explosion"><span class="es">La explosión combinatoria</span><span class="en">The combinatorial explosion</span></h2>
+<p><span class="es">Con <i>n</i> opciones independientes (cada una se puede activar o no) hay 2<sup><i>n</i></sup> combinaciones. Mueve el control:</span><span class="en">With <i>n</i> independent options (each can be on or off) there are 2<sup><i>n</i></sup> combinations. Move the slider:</span></p>
+<div class="step-viz" id="boom">
+  <input type="range" min="1" max="400" value="10" style="width:100%" aria-label="n">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <div><b style="font:800 1.6rem var(--mono);color:var(--acc2)" data-o="n">10</b> <span class="es">opciones</span><span class="en">options</span> → <b style="font:800 1.6rem var(--mono);color:var(--gold)" data-o="c">1,024</b></div>
+    <div data-o="cmp" style="color:var(--mute)"></div>
+  </div>
+  <div data-o="time" style="color:var(--mute);font-size:.92rem"></div>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('boom'), r = box.querySelector('input');
+  const out = (k) => box.querySelector(`[data-o=${k}]`);
+  function upd() {
+    const n = +r.value; const c = 1n << BigInt(n); const d = c.toString().length - 1;
+    out('n').textContent = n; out('c').textContent = UVL.prettyBig(c);
+    const ref = [[3, 'colores primarios', 'primary colours'], [6, 'la población de una ciudad', 'a city\'s population'], [9, 'la población mundial', 'the world population'], [21, 'los granos de arena de la Tierra', 'grains of sand on Earth'], [50, 'los átomos de la Tierra', 'atoms in the Earth'], [80, 'los átomos del universo observable', 'atoms in the observable universe']].filter((x) => d >= x[0]).pop();
+    const es = document.documentElement.dataset.lang === 'es';
+    out('cmp').textContent = ref ? (es ? `más que ${ref[1]} (~10^${ref[0]})` : `more than ${ref[2]} (~10^${ref[0]})`) : '';
+    // testing one configuration per microsecond
+    const secs = Number(c) / 1e6; const years = secs / 3.15e7;
+    out('time').textContent = (es ? 'Probando un millón de configuraciones por segundo tardarías: ' : 'Testing one million configurations per second would take: ') +
+      (secs < 60 ? secs.toFixed(3) + ' s' : years < 1 ? (secs / 3600).toFixed(1) + ' h' : years < 1e6 ? Math.round(years).toLocaleString() + (es ? ' años' : ' years') : '10^' + (d - 13) + (es ? ' años (el universo tiene 1.4 × 10^10)' : ' years (the universe is 1.4 × 10^10 old)'));
+  }
+  r.oninput = upd; document.addEventListener('langchange', upd); upd();
+})();
+</script>
+<p><span class="es">Por eso <b>no se puede probar todo</b>, ni siquiera enumerar las variantes. Necesitamos una descripción compacta de las reglas sobre la que poder <em>razonar automáticamente</em>: ¿esta combinación es válida? ¿cuántas hay? ¿hay opciones que nunca se pueden usar? Esa descripción es el <b>modelo de variabilidad</b>.</span><span class="en">That is why <b>you cannot test everything</b>, or even list the variants. We need a compact description of the rules that we can <em>reason about automatically</em>: is this combination valid? how many are there? are there options that can never be used? That description is the <b>variability model</b>.</span></p>
+
+<h2 id="spl"><span class="es">Líneas de productos software</span><span class="en">Software product lines</span></h2>
+<p><span class="es">Una <b>línea de productos software</b> (SPL, <i>Software Product Line</i>) es una familia de productos que comparten una base común y se diferencian en características bien definidas, construidos a partir de activos reutilizables. La ingeniería de SPL se organiza en dos procesos:</span><span class="en">A <b>software product line</b> (SPL) is a family of products that share a common base and differ in well-defined characteristics, built from reusable assets. SPL engineering is organised in two processes:</span></p>
+<div class="two">
+<div class="card" style="cursor:default"><div class="n">DOMAIN ENGINEERING</div><h3><span class="es">Ingeniería del dominio</span><span class="en">Domain engineering</span></h3><p><span class="es">Desarrollo <em>para</em> la reutilización: analizar qué varía (el <b>espacio del problema</b>, descrito con un modelo de características) e implementar activos reutilizables (el <b>espacio de la solución</b>: código con <code>#ifdef</code>, plugins, módulos, plantillas…).</span><span class="en">Development <em>for</em> reuse: analyse what varies (the <b>problem space</b>, described with a feature model) and implement reusable assets (the <b>solution space</b>: code with <code>#ifdef</code>, plugins, modules, templates…).</span></p></div>
+<div class="card" style="cursor:default"><div class="n">APPLICATION ENGINEERING</div><h3><span class="es">Ingeniería de la aplicación</span><span class="en">Application engineering</span></h3><p><span class="es">Desarrollo <em>con</em> reutilización: elegir una <b>configuración</b> válida según los requisitos del cliente y derivar el producto concreto a partir de los activos.</span><span class="en">Development <em>with</em> reuse: choose a valid <b>configuration</b> according to the customer's requirements and derive the concrete product from the assets.</span></p></div>
+</div>
+<div class="flow"><span><span class="es">Requisitos</span><span class="en">Requirements</span></span><b>→</b><span>feature model (UVL)</span><b>→</b><span><span class="es">configuración</span><span class="en">configuration</span></span><b>→</b><span><span class="es">activos + mapeo</span><span class="en">assets + mapping</span></span><b>→</b><span><span class="es">producto</span><span class="en">product</span></span></div>
+<p><span class="es">UVL vive en el <b>espacio del problema</b>: describe qué se puede elegir y con qué reglas, no cómo se implementa. Esa separación es su gran virtud: el mismo modelo sirve para el configurador web, para generar tests, para documentar y para analizar.</span><span class="en">UVL lives in the <b>problem space</b>: it describes what can be chosen and under which rules, not how it is implemented. That separation is its great virtue: the same model serves the web configurator, test generation, documentation and analysis.</span></p>
+
+<h2 id="vocabulary"><span class="es">Vocabulario esencial</span><span class="en">Essential vocabulary</span></h2>
+<table>
+<tr><th><span class="es">Término</span><span class="en">Term</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th></tr>
+<tr><td><b>Feature</b></td><td><span class="es">Característica visible para el usuario que distingue productos. Formalmente, una variable booleana: está o no está.</span><span class="en">A user-visible characteristic that distinguishes products. Formally a Boolean variable: present or absent.</span></td></tr>
+<tr><td><b><span class="es">Configuración</span><span class="en">Configuration</span></b></td><td><span class="es">Un conjunto de features seleccionadas (las demás quedan fuera). Es <em>válida</em> si respeta todas las reglas.</span><span class="en">A set of selected features (the rest are left out). It is <em>valid</em> if it respects every rule.</span></td></tr>
+<tr><td><b><span class="es">Configuración parcial</span><span class="en">Partial configuration</span></b></td><td><span class="es">Algunas features decididas y otras todavía no: lo que tienes a mitad de un configurador.</span><span class="en">Some features decided, others still open: what you have halfway through a configurator.</span></td></tr>
+<tr><td><b>Feature model</b></td><td><span class="es">Árbol de features + restricciones que define exactamente el conjunto de configuraciones válidas.</span><span class="en">Tree of features + constraints that defines exactly the set of valid configurations.</span></td></tr>
+<tr><td><b><span class="es">Restricción cross-tree</span><span class="en">Cross-tree constraint</span></b></td><td><span class="es">Regla entre features de ramas distintas del árbol (<i>A requiere B</i>, <i>A excluye C</i>).</span><span class="en">A rule between features in different branches of the tree (<i>A requires B</i>, <i>A excludes C</i>).</span></td></tr>
+<tr><td><b><span class="es">Producto / variante</span><span class="en">Product / variant</span></b></td><td><span class="es">El artefacto concreto derivado de una configuración válida.</span><span class="en">The concrete artefact derived from a valid configuration.</span></td></tr>
+</table>
+
+<h2 id="first"><span class="es">Tu primer modelo (sin entender aún la sintaxis)</span><span class="en">Your first model (before learning the syntax)</span></h2>
+<p><span class="es">Este es un modelo UVL de una pizzería. No hace falta entenderlo todo todavía: lee la forma, haz clic en las features del diagrama para configurar una pizza y observa cómo el contador de configuraciones válidas se reduce. Las features que se vuelven <span style="color:var(--gold)">obligatorias</span> o <span style="opacity:.5">imposibles</span> se marcan solas.</span><span class="en">This is a UVL model of a pizzeria. You do not need to understand it all yet: read its shape, click features in the diagram to configure a pizza and watch the valid-configuration counter shrink. Features that become <span style="color:var(--gold)">mandatory</span> or <span style="opacity:.5">impossible</span> are marked automatically.</span></p>
+<script type="text/uvl" data-lab data-height="380" data-pct>
+namespace Pizzeria
+
+features
+    Pizza {abstract}
+        mandatory
+            Dough
+                alternative
+                    Thin
+                    Thick
+                    "Gluten free"
+            Sauce
+                alternative
+                    Tomato
+                    Cream
+        optional
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Pineapple
+                    Mushrooms
+            "Extra large"
+
+constraints
+    Pineapple => !Mushrooms
+    "Extra large" => !"Gluten free"
+</script>
+<div class="tip"><p><span class="es">Prueba: selecciona <b>Pineapple</b> y fíjate en que <b>Mushrooms</b> queda tachada y <b>Toppings</b> se vuelve obligatoria. Después cambia <code>alternative</code> por <code>or</code> en la salsa y mira cuánto crece el número. Pulsa ↺ para volver al original.</span><span class="en">Try it: select <b>Pineapple</b> and notice that <b>Mushrooms</b> is struck out and <b>Toppings</b> becomes mandatory. Then change <code>alternative</code> to <code>or</code> under Sauce and watch the number grow. Press ↺ to restore the original.</span></p></div>
+
+
+<div class="exercise" data-check='{"features":["Olives"],"never":[["Pineapple","Cream"]],"count":200}'>
+<h4><span class="es">Tu primera modificación</span><span class="en">Your first change</span></h4>
+<p><span class="es">Sin saber aún la sintaxis, imita lo que ves: (1) añade un nuevo ingrediente <code>Olives</code> al grupo de <code>Toppings</code> (misma indentación que <code>Mushrooms</code>), y (2) añade una regla para que la piña no se pueda combinar con salsa de nata, copiando la forma de la primera restricción. El resultado debe tener exactamente 200 configuraciones.</span><span class="en">Without knowing the syntax yet, imitate what you see: (1) add a new topping <code>Olives</code> to the <code>Toppings</code> group (same indentation as <code>Mushrooms</code>), and (2) add a rule so that pineapple cannot be combined with cream sauce, copying the shape of the first constraint. The result must have exactly 200 configurations.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis">
+namespace Pizzeria
+
+features
+    Pizza {abstract}
+        mandatory
+            Dough
+                alternative
+                    Thin
+                    Thick
+                    "Gluten free"
+            Sauce
+                alternative
+                    Tomato
+                    Cream
+        optional
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Pineapple
+                    Mushrooms
+            "Extra large"
+
+constraints
+    Pineapple => !Mushrooms
+    "Extra large" => !"Gluten free"
+</script>
+<p class="hint"><span class="es">La regla es <code>Pineapple =&gt; !Cream</code>, en su propia línea dentro de <code>constraints</code>, con 4 espacios de indentación.</span><span class="en">The rule is <code>Pineapple =&gt; !Cream</code>, on its own line inside <code>constraints</code>, indented by 4 spaces.</span></p>
+<script type="text/plain" class="solution">
+namespace Pizzeria
+
+features
+    Pizza {abstract}
+        mandatory
+            Dough
+                alternative
+                    Thin
+                    Thick
+                    "Gluten free"
+            Sauce
+                alternative
+                    Tomato
+                    Cream
+        optional
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Pineapple
+                    Mushrooms
+                    Olives
+            "Extra large"
+
+constraints
+    Pineapple => !Cream
+    Pineapple => !Mushrooms
+    "Extra large" => !"Gluten free"
+</script>
+</div>
+
+<h2 id="history"><span class="es">Una breve historia: de FODA a UVL</span><span class="en">A short history: from FODA to UVL</span></h2>
+<table>
+<tr><th><span class="es">Año</span><span class="en">Year</span></th><th><span class="es">Hito</span><span class="en">Milestone</span></th></tr>
+<tr><td>1990</td><td><span class="es"><b>FODA</b> (Kang et al., SEI): primer método de análisis de dominio orientado a features; nacen los diagramas de features con <i>mandatory</i>, <i>optional</i>, <i>alternative</i>, <i>requires</i> y <i>excludes</i>.</span><span class="en"><b>FODA</b> (Kang et al., SEI): first feature-oriented domain analysis method; feature diagrams with <i>mandatory</i>, <i>optional</i>, <i>alternative</i>, <i>requires</i> and <i>excludes</i> are born.</span></td></tr>
+<tr><td>1998–2005</td><td><span class="es">Se añaden grupos <i>or</i>, cardinalidades (Czarnecki), atributos; aparecen las líneas de producto industriales (Bosch, Philips, Nokia).</span><span class="en"><i>Or</i> groups, cardinalities (Czarnecki) and attributes are added; industrial product lines appear (Bosch, Philips, Nokia).</span></td></tr>
+<tr><td>2005</td><td><span class="es">Batory conecta los modelos de features con la lógica proposicional: el análisis se puede delegar a solvers SAT. Benavides et al. sistematizan el <b>análisis automatizado</b> (2010).</span><span class="en">Batory connects feature models to propositional logic: analysis can be delegated to SAT solvers. Benavides et al. systematise <b>automated analysis</b> (2010).</span></td></tr>
+<tr><td>2005–2020</td><td><span class="es">Babel de formatos: FeatureIDE XML, SXFM (SPLOT), Kconfig, TVL, Clafer, VELVET, DIMACS… cada herramienta con el suyo.</span><span class="en">A Babel of formats: FeatureIDE XML, SXFM (SPLOT), Kconfig, TVL, Clafer, VELVET, DIMACS… each tool with its own.</span></td></tr>
+<tr><td>2021</td><td><span class="es">La iniciativa comunitaria <b>MODEVAR</b> propone <b>UVL</b> (Sundermann, Feichtinger et al., SPLC'21: <i>"Yet another textual variability language?"</i>): sintaxis textual simple, basada en indentación, extensible por niveles.</span><span class="en">The community initiative <b>MODEVAR</b> proposes <b>UVL</b> (Sundermann, Feichtinger et al., SPLC'21: <i>"Yet another textual variability language?"</i>): a simple, indentation-based textual syntax, extensible by levels.</span></td></tr>
+<tr><td>2023–2025</td><td><span class="es">Niveles de lenguaje, tipos y aritmética; parsers oficiales en Java y Python; adopción por flamapy, FeatureIDE, UVLHub, TraVarT y la extensión de VS Code. Publicación de referencia: Benavides et al., <i>"UVL: Feature modelling with the Universal Variability Language"</i>, Journal of Systems and Software (2025).</span><span class="en">Language levels, types and arithmetic; official parsers in Java and Python; adoption by flamapy, FeatureIDE, UVLHub, TraVarT and the VS Code extension. Reference publication: Benavides et al., <i>"UVL: Feature modelling with the Universal Variability Language"</i>, Journal of Systems and Software (2025).</span></td></tr>
+</table>
+
+<h2 id="why-uvl"><span class="es">¿Por qué UVL?</span><span class="en">Why UVL?</span></h2>
+<ul>
+<li><span class="es"><b>Legible por humanos</b>: es texto plano indentado, se versiona en git y se revisa en un pull request como cualquier código.</span><span class="en"><b>Human-readable</b>: plain indented text, versioned in git and reviewed in a pull request like any code.</span></li>
+<li><span class="es"><b>Procesable por máquinas</b>: gramática formal (ANTLR) con parsers de referencia.</span><span class="en"><b>Machine-processable</b>: formal grammar (ANTLR) with reference parsers.</span></li>
+<li><span class="es"><b>Mínimo por defecto, extensible por niveles</b>: el núcleo booleano es pequeño; tipos, aritmética y cardinalidades se activan solo si los necesitas (lección 06).</span><span class="en"><b>Minimal by default, extensible by levels</b>: the Boolean core is small; types, arithmetic and cardinalities are switched on only when needed (lesson 06).</span></li>
+<li><span class="es"><b>Formato de intercambio</b>: miles de modelos reales publicados en UVLHub y en benchmarks; las herramientas convierten desde y hacia otros formatos.</span><span class="en"><b>Exchange format</b>: thousands of real models published on UVLHub and in benchmarks; tools convert to and from other formats.</span></li>
+<li><span class="es"><b>Composición</b>: namespaces e <code>imports</code> para dividir modelos grandes en submodelos.</span><span class="en"><b>Composition</b>: namespaces and <code>imports</code> to split big models into submodels.</span></li>
+</ul>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Un sistema tiene 30 opciones totalmente independientes. ¿Cuántas configuraciones posibles hay?</span><span class="en">A system has 30 fully independent options. How many possible configurations are there?</span></p>
+<ol><li>30</li><li>900</li><li>2<sup>30</sup> ≈ 1.07 × 10<sup>9</sup></li><li>30!</li></ol>
+<p class="why"><span class="es">Cada opción duplica el número de combinaciones: 2 × 2 × … × 2 = 2<sup>30</sup>. Las reglas (restricciones) reducen ese número; el modelo existe para describirlas.</span><span class="en">Each option doubles the number of combinations: 2 × 2 × … × 2 = 2<sup>30</sup>. The rules (constraints) cut that number down; the model exists to describe them.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿En qué espacio vive un modelo UVL?</span><span class="en">Which space does a UVL model live in?</span></p>
+<ol><li><span class="es">En el espacio de la solución: describe el código fuente.</span><span class="en">The solution space: it describes the source code.</span></li><li><span class="es">En el espacio del problema: describe qué se puede elegir y con qué reglas.</span><span class="en">The problem space: it describes what can be chosen and under which rules.</span></li><li><span class="es">En el espacio de despliegue: describe servidores.</span><span class="en">The deployment space: it describes servers.</span></li></ol>
+<p class="why"><span class="es">UVL modela el espacio del problema. El mapeo a código (preprocesador, plugins, build system) es otra pieza del puzzle.</span><span class="en">UVL models the problem space. The mapping to code (preprocessor, plugins, build system) is another piece of the puzzle.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Una configuración es…</span><span class="en">A configuration is…</span></p>
+<ol><li><span class="es">un conjunto de features seleccionadas.</span><span class="en">a set of selected features.</span></li><li><span class="es">un fichero <code>.uvl</code>.</span><span class="en">a <code>.uvl</code> file.</span></li><li><span class="es">una restricción cross-tree.</span><span class="en">a cross-tree constraint.</span></li></ol>
+<p class="why"><span class="es">El modelo define qué conjuntos de features son válidos; cada uno de esos conjuntos es una configuración.</span><span class="en">The model defines which sets of features are valid; each such set is a configuration.</span></p>
+</div>
+</main>
+</body>
+</html>

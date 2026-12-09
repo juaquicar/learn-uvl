@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playground — learnUVL</title>
+<meta name="description" content="Write UVL feature models in your browser: live diagram, configurator, exact counting, analysis, CNF/DIMACS and uniform sampling.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/uvl.js"></script>
+<script src="assets/ui.js"></script>
+<style>
+  .pg { max-width: 1500px; margin: 0 auto; padding: 18px 22px 40px; }
+  .pg-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 14px; }
+  .pg-bar select { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: 600 .85rem var(--sans); }
+  .pg .lab { margin: 0; }
+  .pg .lab .pane { max-height: 640px; }
+  .drop { outline: 2px dashed var(--acc); outline-offset: 4px; }
+  .pg h1 { font-size: 1.6rem; margin: 0; }
+</style>
+</head>
+<body data-page="playground">
+<div class="pg" id="pg">
+  <h1>Playground <span class="pill">UVL</span></h1>
+  <p class="mute" style="margin:.3em 0 0"><span class="es">Escribe o suelta un fichero <code>.uvl</code>. Todo se calcula en tu navegador: nada sale de tu máquina.</span><span class="en">Type or drop a <code>.uvl</code> file. Everything runs in your browser: nothing leaves your machine.</span></p>
+  <div class="pg-bar">
+    <label><span class="es">Ejemplo:</span><span class="en">Example:</span>
+      <select id="ex">
+        <option value="">—</option>
+        <option value="pizza.uvl">Pizza (14 features)</option>
+        <option value="car.uvl">Car (13 features)</option>
+        <option value="cloud.uvl">Cloud service (22 features)</option>
+        <option value="laptop.uvl">Laptop + prices (Arithmetic)</option>
+        <option value="printer.uvl">Printer, SoftVarE (172 features)</option>
+        <option value="busybox.uvl">BusyBox, SoftVarE (631 features)</option>
+      </select></label>
+    <button class="btn" id="open">📂 <span class="es">Abrir…</span><span class="en">Open…</span></button>
+    <input type="file" id="file" accept=".uvl,.txt" hidden>
+    <button class="btn" id="save">⬇ .uvl</button>
+    <button class="btn" id="cnf">⬇ DIMACS</button>
+    <button class="btn" id="fmt">✨ <span class="es">Formatear</span><span class="en">Format</span></button>
+    <button class="btn" id="smp">🎲 <span class="es">100 muestras (CSV)</span><span class="en">100 samples (CSV)</span></button>
+    <button class="btn" id="share">🔗 <span class="es">Copiar enlace</span><span class="en">Copy link</span></button>
+    <a class="btn" href="https://juaquicar.github.io/countless/app/" target="_blank" rel="noopener">🌌 <span class="es">Abrir countless (modelos grandes)</span><span class="en">Open countless (big models)</span></a>
+  </div>
+  <script type="text/uvl" id="seed">
+namespace CloudService
+
+features
+    Service {abstract}
+        mandatory
+            Runtime
+                alternative
+                    Container
+                    Serverless
+                    VM
+            Database
+                alternative
+                    Postgres
+                    MySQL
+                    DynamoDB
+            Region
+                [1..3]
+                    EU
+                    US
+                    Asia
+        optional
+            Cache
+                alternative
+                    Redis
+                    Memcached
+            Observability {abstract}
+                or
+                    Logs
+                    Metrics
+                    Tracing
+            "Multi region failover"
+            GDPR
+
+constraints
+    "Multi region failover" => Postgres | DynamoDB
+    Serverless => !Memcached
+    DynamoDB => !VM
+    GDPR => EU
+    Tracing => Metrics
+</script>
+  <div id="host"></div>
+  <div class="note" style="margin-top:16px"><p><span class="es"><b>Atajos:</b> <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indentan la selección; <kbd>Enter</kbd> mantiene la indentación (y la aumenta tras <code>features</code> o un grupo). En el diagrama, clic = elegir → descartar → sin decidir; doble clic en el fondo = zoom 1:1. El motor didáctico cuenta exactamente la parte booleana; para modelos de miles de features usa <a href="https://github.com/juaquicar/countless">countless</a>.</span><span class="en"><b>Shortcuts:</b> <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indent the selection; <kbd>Enter</kbd> keeps the indentation (and adds a level after <code>features</code> or a group). In the diagram, click = select → deselect → undecided; double-click the background = 1:1 zoom. The teaching engine counts the Boolean part exactly; for models with thousands of features use <a href="https://github.com/juaquicar/countless">countless</a>.</span></p></div>
+</div>
+<script>
+document.addEventListener('learnuvl-ready', () => {
+  const { Lab, b64, unb64, download, dedent, t } = window.LearnUVL;
+  const seed = document.getElementById('seed');
+  let src = dedent(seed.textContent);
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('m')) { try { src = unb64(h.get('m')); } catch (e) {} }
+  else if (localStorage.getItem('uvl-playground')) src = localStorage.getItem('uvl-playground');
+  const lab = new Lab(document.getElementById('host'), src, { side: true, height: 640, tabs: 'diagram,analysis,all,logic,cnf', title: '🧪 Playground',
+    onUpdate: (l) => localStorage.setItem('uvl-playground', l.src) });
+  lab.el.querySelector('[data-act=pg]').remove();
+  const load = (text) => { lab.choices = {}; lab.src = text; };
+  document.getElementById('ex').onchange = async (e) => {
+    if (!e.target.value) return;
+    try { load(await (await fetch('examples/' + e.target.value)).text()); }
+    catch (err) { alert(t('No se pudo cargar el ejemplo (si abres el fichero en local, sírvelo con un servidor HTTP).', 'Could not load the example (when opening locally, serve the folder over HTTP).')); }
+  };
+  const file = document.getElementById('file');
+  document.getElementById('open').onclick = () => file.click();
+  file.onchange = async () => { if (file.files[0]) load(await file.files[0].text()); };
+  const pg = document.getElementById('pg');
+  pg.addEventListener('dragover', (e) => { e.preventDefault(); pg.classList.add('drop'); });
+  pg.addEventListener('dragleave', () => pg.classList.remove('drop'));
+  pg.addEventListener('drop', async (e) => { e.preventDefault(); pg.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) load(await f.text()); });
+  document.getElementById('save').onclick = () => download((lab.model && lab.model.namespace || 'model') + '.uvl', lab.src);
+  document.getElementById('cnf').onclick = () => lab.an && download((lab.model.namespace || 'model') + '.cnf', lab.an.dimacs());
+  document.getElementById('fmt').onclick = () => lab.model && load(UVL.format(lab.model));
+  document.getElementById('smp').onclick = () => {
+    if (!lab.an) return;
+    const s = lab.an.sample(100, lab.choices);
+    const names = lab.an.names;
+    const csv = names.map((n) => JSON.stringify(n)).join(',') + '\n' + s.map((c) => names.map((n) => (c.includes(n) ? 1 : 0)).join(',')).join('\n') + '\n';
+    download('samples.csv', csv);
+  };
+  document.getElementById('share').onclick = (e) => {
+    const url = location.origin + location.pathname + '#m=' + encodeURIComponent(b64(lab.src));
+    navigator.clipboard.writeText(url); e.target.closest('button').textContent = '✓';
+  };
+});
+</script>
+</body>
+</html>

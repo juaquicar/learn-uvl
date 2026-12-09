@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final exam — learnUVL</title>
+<meta name="description" content="Final exam of learnUVL: 30 questions and 3 modelling exercises covering the whole course, from variability to counting with countless.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/uvl.js"></script>
+<script src="assets/ui.js"></script>
+<style>
+.exam-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 28px; align-items: start; }
+@media (max-width: 960px) { .exam-layout { grid-template-columns: 1fr; } .score { position: static !important; } }
+.score { position: sticky; top: 70px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.score h4 { margin: 0 0 .6em; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.score .big { font: 800 2.2rem var(--mono); color: var(--gold); line-height: 1.1; }
+.score .row { display: flex; justify-content: space-between; font: 600 .9rem var(--mono); margin: .25em 0; }
+.score .meter { height: 8px; background: var(--bg3); border-radius: 5px; overflow: hidden; margin: .6em 0; }
+.score .meter i { display: block; height: 100%; background: var(--acc2); transition: width .4s; }
+.score .meter.ok i { background: var(--acc); }
+.cert { margin: 28px 0; padding: 30px 26px; border: 3px double var(--gold); border-radius: 16px; text-align: center; background: linear-gradient(160deg, var(--bg2), var(--bg3)); }
+.cert .seal { font-size: 2.6rem; }
+.cert h2 { border: 0; margin: .2em 0; padding: 0; font-size: 1.7rem; }
+.cert .who { font: 800 1.5rem var(--sans); color: var(--acc2); margin: .4em 0; min-height: 1.4em; }
+.cert input { font: 600 1rem var(--sans); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); text-align: center; }
+.cert .meta { font: 600 .9rem var(--mono); color: var(--mute); margin-top: .8em; }
+.cert.fail { border-color: var(--red); }
+.qnum { font: 700 .75rem var(--mono); color: var(--mute); margin: 0 0 -6px; }
+@media print { .topbar, .progressbar, .footer, .score, .exam-body { display: none !important; } .cert { border-color: #8a6100; background: #fff; color: #111; } }
+</style>
+</head>
+<body data-page="exam">
+<main class="wrap">
+<div class="kicker"><span class="es">Examen final</span><span class="en">Final exam</span></div>
+<h1><span class="es">Examen final de learnUVL</span><span class="en">learnUVL final exam</span></h1>
+<p class="lead"><span class="es">Treinta preguntas que recorren las once lecciones y tres ejercicios de modelado con corrección automática. Cada pregunta se responde una sola vez; el panel lleva la cuenta. Aprobado: 70 %. Maestría: 90 %.</span><span class="en">Thirty questions covering all eleven lessons and three automatically checked modelling exercises. Each question can be answered only once; the panel keeps score. Pass: 70%. Mastery: 90%.</span></p>
+<div class="tip"><p><span class="es">Ten a mano la <a href="cheatsheet.html">chuleta</a> si quieres, pero intenta primero sin ella. Al responder las 30 preguntas aparecerá tu veredicto y, si apruebas, tu certificado.</span><span class="en">Keep the <a href="cheatsheet.html">cheat sheet</a> at hand if you like, but try without it first. Once you answer all 30 questions your verdict appears and, if you pass, your certificate.</span></p></div>
+
+<div class="exam-layout">
+<div class="exam-body">
+
+<h2 id="part1"><span class="es">Parte 1 · Fundamentos (lecciones 01–03)</span><span class="en">Part 1 · Foundations (lessons 01–03)</span></h2>
+
+<div class="quiz" data-answer="3" data-l="01">
+<p class="q"><span class="es">Un sistema tiene 20 opciones booleanas sin ninguna regla. ¿Cuántas configuraciones hay?</span><span class="en">A system has 20 Boolean options with no rules at all. How many configurations are there?</span></p>
+<ol><li>20</li><li>400</li><li>2<sup>20</sup> = 1,048,576</li><li>20!</li></ol>
+<p class="why"><span class="es">Cada opción independiente duplica el número de combinaciones: 2<sup>20</sup>.</span><span class="en">Each independent option doubles the number of combinations: 2<sup>20</sup>.</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="01">
+<p class="q"><span class="es">En una línea de productos, elegir una configuración según los requisitos de un cliente y derivar el producto pertenece a…</span><span class="en">In a product line, choosing a configuration according to a customer's requirements and deriving the product belongs to…</span></p>
+<ol><li><span class="es">la ingeniería de la aplicación.</span><span class="en">application engineering.</span></li><li><span class="es">la ingeniería del dominio.</span><span class="en">domain engineering.</span></li><li><span class="es">el análisis de requisitos del dominio.</span><span class="en">domain requirements analysis.</span></li></ol>
+<p class="why"><span class="es">La ingeniería del dominio desarrolla <em>para</em> la reutilización (modelo y activos); la de la aplicación desarrolla <em>con</em> reutilización (configurar y derivar).</span><span class="en">Domain engineering develops <em>for</em> reuse (model and assets); application engineering develops <em>with</em> reuse (configure and derive).</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="01">
+<p class="q"><span class="es">¿Qué describe un modelo UVL?</span><span class="en">What does a UVL model describe?</span></p>
+<ol><li><span class="es">Cómo se implementa cada feature en el código.</span><span class="en">How each feature is implemented in code.</span></li><li><span class="es">Qué se puede elegir y con qué reglas (el espacio del problema).</span><span class="en">What can be chosen and under which rules (the problem space).</span></li><li><span class="es">El orden de compilación de los módulos.</span><span class="en">The build order of the modules.</span></li></ol>
+<p class="why"><span class="es">UVL vive en el espacio del problema; el mapeo a código es otra pieza.</span><span class="en">UVL lives in the problem space; the mapping to code is a separate piece.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="02">
+<p class="q"><span class="es">En la notación FODA, un círculo <b>relleno</b> en el extremo de la arista del hijo significa…</span><span class="en">In FODA notation, a <b>filled</b> circle at the child end of an edge means…</span></p>
+<ol><li><span class="es">grupo or</span><span class="en">or group</span></li><li><span class="es">feature opcional</span><span class="en">optional feature</span></li><li><span class="es">grupo alternative</span><span class="en">alternative group</span></li><li><span class="es">feature obligatoria</span><span class="en">mandatory feature</span></li></ol>
+<p class="why"><span class="es">● obligatoria, ○ opcional; los grupos se dibujan con un arco (vacío = alternative, relleno = or).</span><span class="en">● mandatory, ○ optional; groups are drawn with an arc (hollow = alternative, filled = or).</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="02">
+<p class="q"><span class="es">Una raíz tiene dos hijos opcionales hoja y un grupo alternative con tres hojas. Sin restricciones, ¿cuántas configuraciones hay?</span><span class="en">A root has two optional leaf children and an alternative group with three leaves. With no constraints, how many configurations are there?</span></p>
+<ol><li>7</li><li>8</li><li>12</li><li>32</li></ol>
+<p class="why"><span class="es">2 × 2 por los opcionales × 3 por la alternativa = 12.</span><span class="en">2 × 2 for the optionals × 3 for the alternative = 12.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="02">
+<p class="q"><span class="es">Si una feature hija está seleccionada, su padre…</span><span class="en">If a child feature is selected, its parent…</span></p>
+<ol><li><span class="es">puede estar o no.</span><span class="en">may or may not be.</span></li><li><span class="es">también está seleccionado, siempre.</span><span class="en">is also selected, always.</span></li><li><span class="es">solo está si el hijo es obligatorio.</span><span class="en">is only selected if the child is mandatory.</span></li></ol>
+<p class="why"><span class="es">Toda relación del árbol incluye hijo ⇒ padre: no hay hijos huérfanos.</span><span class="en">Every tree relation includes child ⇒ parent: there are no orphan children.</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="03">
+<p class="q"><span class="es">¿Cuántas formas hay de satisfacer un grupo <code>[2..3]</code> con cuatro hijos hoja (padre seleccionado)?</span><span class="en">How many ways are there to satisfy a <code>[2..3]</code> group with four leaf children (parent selected)?</span></p>
+<ol><li>10</li><li>6</li><li>14</li><li>16</li></ol>
+<p class="why"><span class="es">C(4,2) + C(4,3) = 6 + 4 = 10.</span><span class="en">C(4,2) + C(4,3) = 6 + 4 = 10.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="03">
+<p class="q"><span class="es">¿Cómo se escribe una feature llamada <i>Tow bar</i> en UVL?</span><span class="en">How do you write a feature called <i>Tow bar</i> in UVL?</span></p>
+<ol><li><code>Tow bar</code></li><li><code>'Tow bar'</code></li><li><code>"Tow bar"</code></li><li><code>Tow_bar</code> <span class="es">obligatoriamente</span><span class="en">necessarily</span></li></ol>
+<p class="why"><span class="es">Los nombres con espacios van entre comillas dobles; las comillas simples son para valores de tipo cadena.</span><span class="en">Names with spaces go in double quotes; single quotes are for string values.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="03">
+<p class="q"><span class="es">¿Qué grupo equivale a <code>[1..1]</code>?</span><span class="en">Which group is equivalent to <code>[1..1]</code>?</span></p>
+<ol><li><code>or</code></li><li><code>alternative</code></li><li><code>optional</code></li><li><code>mandatory</code></li></ol>
+<p class="why"><span class="es"><code>alternative</code> = exactamente uno = <code>[1..1]</code>; <code>or</code> = <code>[1..*]</code>.</span><span class="en"><code>alternative</code> = exactly one = <code>[1..1]</code>; <code>or</code> = <code>[1..*]</code>.</span></p>
+</div>
+
+<h2 id="part2"><span class="es">Parte 2 · Restricciones, atributos y niveles (lecciones 04–06)</span><span class="en">Part 2 · Constraints, attributes and levels (lessons 04–06)</span></h2>
+
+<div class="quiz" data-answer="2" data-l="04">
+<p class="q"><span class="es">¿Cómo se agrupa <code>A | B &amp; C =&gt; D</code>?</span><span class="en">How does <code>A | B &amp; C =&gt; D</code> group?</span></p>
+<ol><li><code>A | (B &amp; (C =&gt; D))</code></li><li><code>(A | (B &amp; C)) =&gt; D</code></li><li><code>((A | B) &amp; C) =&gt; D</code></li><li><code>A | ((B &amp; C) =&gt; D)</code></li></ol>
+<p class="why"><span class="es">Precedencia ! &gt; &amp; &gt; | &gt; =&gt; &gt; &lt;=&gt;: primero <code>B &amp; C</code>, luego el <code>|</code>, por último la implicación.</span><span class="en">Precedence ! &gt; &amp; &gt; | &gt; =&gt; &gt; &lt;=&gt;: first <code>B &amp; C</code>, then the <code>|</code>, finally the implication.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="04">
+<p class="q"><span class="es">¿Cómo se expresa «A excluye B» en UVL?</span><span class="en">How do you express "A excludes B" in UVL?</span></p>
+<ol><li><code>A excludes B</code></li><li><code>A != B</code></li><li><code>A =&gt; B</code></li><li><code>!(A &amp; B)</code></li></ol>
+<p class="why"><span class="es">UVL no tiene palabras <code>requires</code>/<code>excludes</code>: la exclusión es <code>!(A &amp; B)</code> (o <code>A =&gt; !B</code>).</span><span class="en">UVL has no <code>requires</code>/<code>excludes</code> keywords: exclusion is <code>!(A &amp; B)</code> (or <code>A =&gt; !B</code>).</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="04">
+<p class="q"><span class="es"><code>A =&gt; B =&gt; C</code> se lee como…</span><span class="en"><code>A =&gt; B =&gt; C</code> reads as…</span></p>
+<ol><li><code>(A =&gt; B) =&gt; C</code></li><li><code>A =&gt; (B =&gt; C)</code></li><li><span class="es">un error de sintaxis</span><span class="en">a syntax error</span></li></ol>
+<p class="why"><span class="es">Los operadores binarios asocian a la izquierda. Si querías lo otro, pon paréntesis.</span><span class="en">Binary operators are left-associative. If you meant the other one, add parentheses.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="05">
+<p class="q"><span class="es">¿Qué línea declara atributos correctamente?</span><span class="en">Which line declares attributes correctly?</span></p>
+<ol><li><code>GPU (price = 400)</code></li><li><code>GPU {price: 400}</code></li><li><code>GPU {price 400, vendor 'ACME'}</code></li><li><code>GPU [price 400]</code></li></ol>
+<p class="why"><span class="es">Atributos entre llaves, <code>nombre valor</code>, separados por comas; las cadenas con comillas simples.</span><span class="en">Attributes in braces, <code>name value</code>, comma-separated; strings in single quotes.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="05">
+<p class="q"><span class="es">¿Cómo se declara una feature entera llamada <i>Cores</i>?</span><span class="en">How do you declare an integer feature called <i>Cores</i>?</span></p>
+<ol><li><code>Cores : Integer</code></li><li><code>Integer Cores</code></li><li><code>Cores {type Integer}</code></li><li><code>int Cores</code></li></ol>
+<p class="why"><span class="es">El tipo (<code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code>) va delante del nombre.</span><span class="en">The type (<code>Integer</code>, <code>Real</code>, <code>String</code>, <code>Boolean</code>) goes before the name.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="05">
+<p class="q"><span class="es">Un servidor puede tener entre 1 y un número ilimitado de discos, cada uno con su subárbol. ¿Qué escribes?</span><span class="en">A server can have between 1 and an unbounded number of disks, each with its subtree. What do you write?</span></p>
+<ol><li><code>Disk [1..*]</code></li><li><code>or Disk</code></li><li><code>Disk {cardinality 1..n}</code></li><li><code>Disk cardinality [1..*]</code></li></ol>
+<p class="why"><span class="es">La cardinalidad de feature se escribe tras el nombre con la palabra <code>cardinality</code>. <code>[n..m]</code> a solas, en su propia línea, es una cardinalidad de <em>grupo</em>.</span><span class="en">Feature cardinality goes after the name with the <code>cardinality</code> keyword. <code>[n..m]</code> alone on its own line is a <em>group</em> cardinality.</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="06">
+<p class="q"><span class="es">Un modelo usa <code>sum(price) &lt; 800</code>. ¿Qué nivel debería declarar en <code>include</code> como mínimo?</span><span class="en">A model uses <code>sum(price) &lt; 800</code>. Which level should it declare in <code>include</code> at least?</span></p>
+<ol><li><code>Arithmetic.aggregate-function</code></li><li><code>Boolean.group-cardinality</code></li><li><code>Type.string-constraints</code></li><li><span class="es">ninguno</span><span class="en">none</span></li></ol>
+<p class="why"><span class="es"><code>sum</code> y <code>avg</code> son funciones de agregación, del nivel Arithmetic.</span><span class="en"><code>sum</code> and <code>avg</code> are aggregate functions, from the Arithmetic level.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="06">
+<p class="q"><span class="es">¿Qué nivel menor cubre los grupos <code>[n..m]</code>?</span><span class="en">Which minor level covers <code>[n..m]</code> groups?</span></p>
+<ol><li><code>Arithmetic.feature-cardinality</code></li><li><code>Type.string-constraints</code></li><li><code>Boolean.group-cardinality</code></li><li><code>Boolean.or-group</code></li></ol>
+<p class="why"><span class="es">La cardinalidad de grupo es un nivel menor de Boolean; la de feature, de Arithmetic.</span><span class="en">Group cardinality is a minor level of Boolean; feature cardinality one of Arithmetic.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="06">
+<p class="q"><span class="es">Con <code>imports</code> + <code>Engine as eng</code>, ¿cómo te refieres a la feature <i>Electric</i> del submodelo?</span><span class="en">With <code>imports</code> + <code>Engine as eng</code>, how do you refer to the submodel's feature <i>Electric</i>?</span></p>
+<ol><li><code>Engine::Electric</code></li><li><code>eng.Electric</code></li><li><code>Electric@eng</code></li><li><code>import(Electric)</code></li></ol>
+<p class="why"><span class="es">Las features importadas se referencian con el alias y un punto.</span><span class="en">Imported features are referenced with the alias and a dot.</span></p>
+</div>
+
+<h2 id="part3"><span class="es">Parte 3 · Semántica y análisis (lecciones 07–08)</span><span class="en">Part 3 · Semantics and analysis (lessons 07–08)</span></h2>
+
+<div class="quiz" data-answer="2" data-l="07">
+<p class="q"><span class="es">¿Qué cláusula codifica que el hijo <i>C</i> necesita a su padre <i>P</i>?</span><span class="en">Which clause encodes that child <i>C</i> needs its parent <i>P</i>?</span></p>
+<ol><li>(¬P ∨ C)</li><li>(¬C ∨ P)</li><li>(C ∨ P)</li><li>(¬C ∨ ¬P)</li></ol>
+<p class="why"><span class="es">C ⇒ P equivale a ¬C ∨ P. (¬P ∨ C) es la de mandatory.</span><span class="en">C ⇒ P is equivalent to ¬C ∨ P. (¬P ∨ C) is the mandatory one.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="07">
+<p class="q"><span class="es">En DIMACS, ¿qué significa la línea <code>-3 1 0</code>?</span><span class="en">In DIMACS, what does the line <code>-3 1 0</code> mean?</span></p>
+<ol><li><span class="es">variable 3 menos 1 igual a 0</span><span class="en">variable 3 minus 1 equals 0</span></li><li><span class="es">las variables 3, 1 y 0 son ciertas</span><span class="en">variables 3, 1 and 0 are true</span></li><li>¬x<sub>3</sub> ∧ x<sub>1</sub></li><li>(¬x<sub>3</sub> ∨ x<sub>1</sub>)</li></ol>
+<p class="why"><span class="es">Cada línea es una cláusula (disyunción) que termina en 0; el signo menos es la negación.</span><span class="en">Each line is a clause (disjunction) ending in 0; the minus sign is negation.</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="07">
+<p class="q"><span class="es">¿Para qué sirve la transformación de Tseitin?</span><span class="en">What is the Tseitin transformation for?</span></p>
+<ol><li><span class="es">Pasar a CNF en tamaño lineal introduciendo variables auxiliares.</span><span class="en">Converting to CNF in linear size by introducing auxiliary variables.</span></li><li><span class="es">Eliminar todas las restricciones cross-tree.</span><span class="en">Removing every cross-tree constraint.</span></li><li><span class="es">Ordenar las variables para un BDD.</span><span class="en">Ordering variables for a BDD.</span></li></ol>
+<p class="why"><span class="es">Distribuir ∨ sobre ∧ puede explotar exponencialmente; Tseitin nombra subfórmulas con variables nuevas. Si se definen con equivalencias completas, el conteo se conserva.</span><span class="en">Distributing ∨ over ∧ can blow up exponentially; Tseitin names subformulas with fresh variables. If they are defined by full equivalences, the count is preserved.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="08">
+<p class="q"><span class="es">Una feature que no aparece en ninguna configuración válida es…</span><span class="en">A feature that appears in no valid configuration is…</span></p>
+<ol><li><span class="es">abstracta</span><span class="en">abstract</span></li><li><span class="es">falsa opcional</span><span class="en">false-optional</span></li><li><span class="es">muerta</span><span class="en">dead</span></li><li><span class="es">core</span><span class="en">core</span></li></ol>
+<p class="why"><span class="es">Muerta: FM ∧ F es insatisfacible. Casi siempre delata un error de modelado.</span><span class="en">Dead: FM ∧ F is unsatisfiable. It almost always reveals a modelling error.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="08">
+<p class="q"><span class="es">El árbol declara <i>Radio</i> como opcional, pero existe la restricción <code>Car =&gt; Radio</code> (y <i>Car</i> es la raíz). <i>Radio</i> es…</span><span class="en">The tree declares <i>Radio</i> optional, but there is the constraint <code>Car =&gt; Radio</code> (and <i>Car</i> is the root). <i>Radio</i> is…</span></p>
+<ol><li><span class="es">muerta</span><span class="en">dead</span></li><li><span class="es">falsa opcional</span><span class="en">false-optional</span></li><li><span class="es">redundante</span><span class="en">redundant</span></li></ol>
+<p class="why"><span class="es">Declarada opcional pero presente siempre que su padre lo está: falsa opcional.</span><span class="en">Declared optional but present whenever its parent is: false-optional.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="08">
+<p class="q"><span class="es">¿Qué responde un solver SAT (no #SAT) sobre un modelo?</span><span class="en">What does a SAT (not #SAT) solver answer about a model?</span></p>
+<ol><li><span class="es">Cuántas configuraciones tiene.</span><span class="en">How many configurations it has.</span></li><li><span class="es">El porcentaje de cada feature.</span><span class="en">The share of each feature.</span></li><li><span class="es">Una muestra uniforme.</span><span class="en">A uniform sample.</span></li><li><span class="es">Si es vacío o no (y una configuración válida si no lo es).</span><span class="en">Whether it is void (and a valid configuration if it is not).</span></li></ol>
+<p class="why"><span class="es">SAT decide la existencia; contar, porcentajes y muestreo uniforme necesitan conteo.</span><span class="en">SAT decides existence; counting, shares and uniform sampling need model counting.</span></p>
+</div>
+
+<h2 id="part4"><span class="es">Parte 4 · Herramientas, modelado y conteo (lecciones 09–11)</span><span class="en">Part 4 · Tooling, modelling and counting (lessons 09–11)</span></h2>
+
+<div class="quiz" data-answer="1" data-l="09">
+<p class="q"><span class="es">¿Qué es flamapy?</span><span class="en">What is flamapy?</span></p>
+<ol><li><span class="es">Un framework en Python para el análisis automatizado de modelos de features, con soporte de UVL.</span><span class="en">A Python framework for automated analysis of feature models, with UVL support.</span></li><li><span class="es">Un editor gráfico solo para Eclipse.</span><span class="en">A graphical editor for Eclipse only.</span></li><li><span class="es">Un formato alternativo a UVL.</span><span class="en">An alternative format to UVL.</span></li></ol>
+<p class="why"><span class="es">flamapy (Universidad de Sevilla) es la herramienta de referencia de análisis en Python; countless se compara con ella.</span><span class="en">flamapy (University of Seville) is the reference analysis tool in Python; countless is compared against it.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="09">
+<p class="q"><span class="es">¿Qué es UVLHub?</span><span class="en">What is UVLHub?</span></p>
+<ol><li><span class="es">Un compilador de UVL a C.</span><span class="en">A UVL-to-C compiler.</span></li><li><span class="es">Un plugin de VS Code.</span><span class="en">A VS Code plugin.</span></li><li><span class="es">Un repositorio abierto para publicar y compartir modelos UVL.</span><span class="en">An open repository to publish and share UVL models.</span></li></ol>
+<p class="why"><span class="es">UVLHub aloja conjuntos de modelos UVL para la comunidad, con metadatos y descargas.</span><span class="en">UVLHub hosts datasets of UVL models for the community, with metadata and downloads.</span></p>
+</div>
+<div class="quiz" data-answer="2" data-l="10">
+<p class="q"><span class="es">Una restricción <code>A =&gt; Root</code>, donde <i>Root</i> es la raíz, es…</span><span class="en">A constraint <code>A =&gt; Root</code>, where <i>Root</i> is the root, is…</span></p>
+<ol><li><span class="es">imprescindible</span><span class="en">essential</span></li><li><span class="es">redundante: la raíz siempre está seleccionada</span><span class="en">redundant: the root is always selected</span></li><li><span class="es">contradictoria</span><span class="en">contradictory</span></li></ol>
+<p class="why"><span class="es">Quitarla no cambia las configuraciones: es una restricción redundante, un <i>smell</i> que conviene eliminar.</span><span class="en">Removing it does not change the configurations: it is a redundant constraint, a smell worth removing.</span></p>
+</div>
+<div class="quiz" data-answer="4" data-l="10">
+<p class="q"><span class="es">Tienes «exactamente uno de A, B, C» escrito con tres restricciones cross-tree bajo un padre con grupo <code>optional</code>. ¿Qué refactorización es mejor?</span><span class="en">You have "exactly one of A, B, C" written as three cross-tree constraints under a parent with an <code>optional</code> group. Which refactoring is best?</span></p>
+<ol><li><span class="es">Añadir más restricciones para asegurarlo.</span><span class="en">Add more constraints to make sure.</span></li><li><span class="es">Convertir A, B y C en features abstractas.</span><span class="en">Make A, B and C abstract features.</span></li><li><span class="es">Mover A, B y C a la raíz.</span><span class="en">Move A, B and C to the root.</span></li><li><span class="es">Usar un grupo <code>alternative</code> y borrar las restricciones.</span><span class="en">Use an <code>alternative</code> group and delete the constraints.</span></li></ol>
+<p class="why"><span class="es">La estructura del árbol expresa la intención mejor que las restricciones, y las herramientas la explotan mejor.</span><span class="en">The tree structure expresses the intent better than constraints, and tools exploit it better.</span></p>
+</div>
+<div class="quiz" data-answer="3" data-l="11">
+<p class="q"><span class="es">En un d-DNNF, ¿qué operación se hace en un nodo AND al contar?</span><span class="en">In a d-DNNF, what operation is done at an AND node when counting?</span></p>
+<ol><li><span class="es">suma de los hijos</span><span class="en">sum of the children</span></li><li><span class="es">máximo de los hijos</span><span class="en">maximum of the children</span></li><li><span class="es">producto de los hijos (por decomponibilidad)</span><span class="en">product of the children (by decomposability)</span></li></ol>
+<p class="why"><span class="es">AND decomponible → producto; OR determinista → suma. Una pasada lineal.</span><span class="en">Decomposable AND → product; deterministic OR → sum. One linear pass.</span></p>
+</div>
+<div class="quiz" data-answer="1" data-l="11">
+<p class="q"><span class="es">¿Qué ventaja tiene un muestreo <em>uniforme</em> para probar un sistema configurable?</span><span class="en">What is the advantage of <em>uniform</em> sampling for testing a configurable system?</span></p>
+<ol><li><span class="es">Cada configuración válida tiene la misma probabilidad: la muestra no está sesgada y permite razonar estadísticamente.</span><span class="en">Every valid configuration has the same probability: the sample is unbiased and supports statistical reasoning.</span></li><li><span class="es">Garantiza encontrar todos los bugs.</span><span class="en">It guarantees finding every bug.</span></li><li><span class="es">Evita tener que contar.</span><span class="en">It avoids having to count.</span></li></ol>
+<p class="why"><span class="es">No garantiza nada exhaustivo, pero sí representatividad. Y para conseguirlo hace falta contar (countless lo hace recorriendo el d-DNNF).</span><span class="en">It guarantees nothing exhaustive, but it does give representativeness. And achieving it requires counting (countless does it by walking the d-DNNF).</span></p>
+</div>
+
+<h2 id="exercises"><span class="es">Ejercicios de modelado</span><span class="en">Modelling exercises</span></h2>
+<p><span class="es">Los ejercicios no cuentan en el marcador de las 30 preguntas, pero son la prueba de verdad: escribe el modelo, pulsa <b>Comprobar</b> y no mires la solución hasta haberlo intentado.</span><span class="en">The exercises do not count towards the 30-question score, but they are the real test: write the model, press <b>Check</b> and do not look at the solution until you have tried.</span></p>
+
+<div class="exercise" data-check='{"root":"Bike","features":["Bike","Frame","Aluminium","Carbon","Brakes","Rim","Disc","Lights","Electric"],"groups":{"Frame":"alternative","Brakes":"alternative"},"implies":[["Electric","Disc"]],"valid":[["Bike","Frame","Carbon","Brakes","Disc","Electric"],["Bike","Frame","Aluminium","Brakes","Rim","Lights"]],"invalid":[["Bike","Frame","Aluminium","Brakes","Rim","Electric"]],"count":12,"noDead":true}'>
+<h4><span class="es">E1 · Bicicletas</span><span class="en">E1 · Bicycles</span></h4>
+<p><span class="es">Una bicicleta (<code>Bike</code>) tiene siempre un cuadro <code>Frame</code> de <code>Aluminium</code> o <code>Carbon</code> (uno solo) y unos frenos <code>Brakes</code> de llanta <code>Rim</code> o de disco <code>Disc</code> (uno solo). Opcionalmente lleva luces <code>Lights</code> y asistencia eléctrica <code>Electric</code>. Las eléctricas necesitan frenos de disco. Debe haber 12 configuraciones y ninguna feature muerta.</span><span class="en">A bicycle (<code>Bike</code>) always has a <code>Frame</code> made of <code>Aluminium</code> or <code>Carbon</code> (only one) and <code>Brakes</code> that are rim <code>Rim</code> or <code>Disc</code> (only one). Optionally it has <code>Lights</code> and electric assistance <code>Electric</code>. Electric bikes need disc brakes. There must be 12 configurations and no dead features.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Bike
+</script>
+<p class="hint"><span class="es">Dos grupos <code>alternative</code> bajo hijos obligatorios, dos opcionales y una restricción <code>Electric =&gt; Disc</code>. 2 × 3 × 2 = 12.</span><span class="en">Two <code>alternative</code> groups under mandatory children, two optionals and one constraint <code>Electric =&gt; Disc</code>. 2 × 3 × 2 = 12.</span></p>
+<script type="text/plain" class="solution">
+features
+    Bike
+        mandatory
+            Frame
+                alternative
+                    Aluminium
+                    Carbon
+            Brakes
+                alternative
+                    Rim
+                    Disc
+        optional
+            Lights
+            Electric
+constraints
+    Electric => Disc
+</script>
+</div>
+
+<div class="exercise" data-check='{"root":"Plan","features":["Plan","Devices","TV","Phone","Tablet","Laptop","HD"],"groups":{"Devices":"[1..2]"},"implies":[["HD","TV"]],"invalid":[["Plan","Devices","TV","Phone","Tablet"]],"count":14}'>
+<h4><span class="es">E2 · Plan de streaming</span><span class="en">E2 · Streaming plan</span></h4>
+<p><span class="es">Un plan (<code>Plan</code>) incluye siempre <code>Devices</code>, donde se eligen <b>entre 1 y 2</b> dispositivos de <code>TV</code>, <code>Phone</code>, <code>Tablet</code> y <code>Laptop</code>. Opcionalmente tiene <code>HD</code>, que solo se ofrece si se elige <code>TV</code>. Usa una cardinalidad de grupo. Debe haber 14 configuraciones.</span><span class="en">A plan (<code>Plan</code>) always includes <code>Devices</code>, where <b>between 1 and 2</b> devices are chosen among <code>TV</code>, <code>Phone</code>, <code>Tablet</code> and <code>Laptop</code>. Optionally it has <code>HD</code>, which is only offered if <code>TV</code> is chosen. Use a group cardinality. There must be 14 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Plan
+</script>
+<p class="hint"><span class="es"><code>[1..2]</code> con 4 hijos da 4 + 6 = 10 combinaciones; las 4 que contienen TV admiten HD sí/no: 10 + 4 = 14.</span><span class="en"><code>[1..2]</code> with 4 children gives 4 + 6 = 10 combinations; the 4 that contain TV allow HD yes/no: 10 + 4 = 14.</span></p>
+<script type="text/plain" class="solution">
+features
+    Plan
+        mandatory
+            Devices
+                [1..2]
+                    TV
+                    Phone
+                    Tablet
+                    Laptop
+        optional
+            HD
+constraints
+    HD => TV
+</script>
+</div>
+
+<div class="exercise" data-check='{"root":"Laptop","features":["Laptop","CPU","i5","i7","GPU"],"groups":{"CPU":"alternative"},"attrs":{"i5.price":200,"i7.price":350,"GPU.price":400},"never":[["i7","GPU"]],"levels":["Arithmetic"],"count":3}'>
+<h4><span class="es">E3 · Presupuesto con atributos</span><span class="en">E3 · Budget with attributes</span></h4>
+<p><span class="es">Un portátil (<code>Laptop</code>) tiene una CPU obligatoria <code>CPU</code> que es <code>i5</code> (<code>price 200</code>) o <code>i7</code> (<code>price 350</code>), y una <code>GPU</code> opcional (<code>price 400</code>). Escribe una restricción <b>aritmética</b> con <code>sum(price)</code> para que el total sea menor que 700, y declara el nivel en <code>include</code>. Debe haber 3 configuraciones.</span><span class="en">A laptop (<code>Laptop</code>) has a mandatory <code>CPU</code> that is <code>i5</code> (<code>price 200</code>) or <code>i7</code> (<code>price 350</code>), and an optional <code>GPU</code> (<code>price 400</code>). Write an <b>arithmetic</b> constraint with <code>sum(price)</code> so that the total stays below 700, and declare the level in <code>include</code>. There must be 3 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Laptop
+</script>
+<p class="hint"><span class="es"><code>include</code> → <code>Arithmetic.aggregate-function</code>; atributos <code>{price 200}</code>; restricción <code>sum(price) &lt; 700</code>. i7 + GPU = 750 queda fuera.</span><span class="en"><code>include</code> → <code>Arithmetic.aggregate-function</code>; attributes <code>{price 200}</code>; constraint <code>sum(price) &lt; 700</code>. i7 + GPU = 750 is ruled out.</span></p>
+<script type="text/plain" class="solution">
+include
+    Arithmetic.aggregate-function
+
+features
+    Laptop
+        mandatory
+            CPU
+                alternative
+                    i5 {price 200}
+                    i7 {price 350}
+        optional
+            GPU {price 400}
+constraints
+    sum(price) < 700
+</script>
+</div>
+
+<div id="verdict"></div>
+</div>
+
+<aside class="score" id="score" aria-live="polite"></aside>
+</div>
+</main>
+<script>
+(function () {
+  const t = (a, b) => (document.documentElement.dataset.lang === 'es' ? a : b);
+  const quizzes = [...document.querySelectorAll('.quiz')];
+  const TOTAL = quizzes.length;
+  quizzes.forEach((q, i) => { const n = document.createElement('p'); n.className = 'qnum'; n.textContent = `${i + 1} / ${TOTAL} · L${q.dataset.l}`; q.prepend(n); });
+  const answers = new Map();
+  let name = localStorage.getItem('uvl-exam-name') || '';
+  const panel = document.getElementById('score'), verdict = document.getElementById('verdict');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function render() {
+    const k = answers.size, c = [...answers.values()].filter(Boolean).length;
+    const pctAns = k ? Math.round(100 * c / k) : 0, score = Math.round(100 * c / TOTAL);
+    panel.innerHTML = `<h4>${t('Marcador', 'Score')}</h4>
+      <div class="big">${c}<small style="font-size:1rem;color:var(--mute)"> / ${TOTAL}</small></div>
+      <div class="meter"><i style="width:${100 * k / TOTAL}%"></i></div>
+      <div class="row"><span>${t('respondidas', 'answered')}</span><span>${k} / ${TOTAL}</span></div>
+      <div class="row"><span>${t('correctas', 'correct')}</span><span style="color:var(--green)">${c}</span></div>
+      <div class="row"><span>${t('falladas', 'wrong')}</span><span style="color:var(--red)">${k - c}</span></div>
+      <div class="row"><span>${t('acierto', 'accuracy')}</span><span>${pctAns}%</span></div>
+      <div class="row"><span>${t('nota', 'grade')}</span><span>${score}%</span></div>
+      <p style="font-size:.85rem;color:var(--mute);margin:.6em 0 0">${k < TOTAL ? t(`Quedan ${TOTAL - k} preguntas.`, `${TOTAL - k} questions left.`) : t('¡Terminado! Mira tu veredicto abajo.', 'Done! See your verdict below.')}</p>
+      ${k ? `<button class="btn" style="margin-top:.6em" data-reset>↺ ${t('Reiniciar', 'Restart')}</button>` : ''}`;
+    const r = panel.querySelector('[data-reset]'); if (r) r.onclick = () => { localStorage.removeItem('uvl-quiz'); location.reload(); };
+    if (k < TOTAL) { verdict.innerHTML = ''; return; }
+    const wrong = [...new Set(quizzes.filter((q) => answers.get(q) === false).map((q) => q.dataset.l))].sort();
+    const review = wrong.length ? t('Repasa las lecciones: ', 'Review lessons: ') + wrong.map((l) => `<a href="lessons/${window.LEARN_UVL.LESSONS.find((x) => x[0].startsWith(l))[0]}.html">${l}</a>`).join(' · ') : t('Ningún fallo. Impecable.', 'No mistakes. Flawless.');
+    const level = score >= 90 ? t('Maestría en UVL', 'UVL mastery') : score >= 70 ? t('Aprobado', 'Passed') : t('Todavía no', 'Not yet');
+    const date = new Date().toLocaleDateString(t('es-ES', 'en-GB'), { year: 'numeric', month: 'long', day: 'numeric' });
+    if (score >= 70) {
+      verdict.innerHTML = `<div class="cert">
+        <div class="seal">🏅</div>
+        <div class="kicker">learnUVL · ${t('Certificado de finalización', 'Certificate of completion')}</div>
+        <h2>${level}</h2>
+        <p>${t('Se certifica que', 'This certifies that')}</p>
+        <div class="who" data-who>${esc(name) || '—'}</div>
+        <p><input data-name placeholder="${t('Escribe tu nombre', 'Type your name')}" value="${esc(name)}" aria-label="name"></p>
+        <p>${t('ha completado el curso <b>learnUVL</b> — el Universal Variability Language de cero a experto — y ha superado el examen final con', 'has completed the <b>learnUVL</b> course — the Universal Variability Language from zero to mastery — and passed the final exam with')} <b>${c} / ${TOTAL} (${score}%)</b>.</p>
+        <p style="color:var(--mute)">${review}</p>
+        <div class="meta">${date} · learnUVL → <a href="https://juaquicar.github.io/countless/app/">countless</a></div>
+        <p style="margin-top:1em"><button class="btn" onclick="window.print()">🖨 ${t('Imprimir certificado', 'Print certificate')}</button></p>
+      </div>`;
+      const inp = verdict.querySelector('[data-name]');
+      inp.oninput = () => { name = inp.value; localStorage.setItem('uvl-exam-name', name); verdict.querySelector('[data-who]').textContent = name || '—'; };
+    } else {
+      verdict.innerHTML = `<div class="cert fail">
+        <div class="seal">📚</div>
+        <h2>${level}: ${c} / ${TOTAL} (${score}%)</h2>
+        <p>${t('Necesitas un 70 % para aprobar. No pasa nada: repasa, vuelve a los laboratorios y reinicia el examen.', 'You need 70% to pass. No worries: review, go back to the labs and restart the exam.')}</p>
+        <p>${review}</p>
+      </div>`;
+    }
+    if (!render.scrolled) { render.scrolled = true; verdict.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+  document.addEventListener('quizanswer', (e) => { answers.set(e.detail.quiz, !!e.detail.right); render(); });
+  document.addEventListener('langchange', render);
+  render();
+})();
+</script>
+</body>
+</html>

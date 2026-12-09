@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10 · Modelling well: patterns and pitfalls — learnUVL</title>
+<meta name="description" content="How to write good UVL models: naming, granularity, abstract features, groups vs constraints, documentation with attributes, submodels, a catalogue of smells with fixes, semantics-preserving refactorings and a step-by-step case study.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.wbox { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 1.2em 0; }
+.wbox h4 { margin: 0 0 .5em; }
+.okc { color: var(--green); font-weight: 700; }
+.koc { color: var(--red); font-weight: 700; }
+.lint { list-style: none; padding: 0; margin: .4em 0; }
+.lint li { padding: 6px 10px; border-left: 3px solid var(--line); margin: 4px 0; background: var(--bg); border-radius: 6px; font-size: .92rem; }
+.lint li.e { border-left-color: var(--red); }
+.lint li.w { border-left-color: var(--orange); }
+.lint li.i { border-left-color: var(--acc); }
+.lint li b { font-family: var(--mono); font-size: .8rem; margin-right: 6px; }
+.checklist li { margin: .25em 0; }
+.smell { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px 8px; margin: 1.4em 0; background: color-mix(in srgb, var(--bg2) 60%, transparent); }
+.smell > h3 { margin-top: .6em; }
+</style>
+</head>
+<body data-page="lesson" data-lesson="10-modeling">
+<main>
+<div class="kicker">Lección 10 · Lesson 10</div>
+<h1><span class="es">Modelar bien: patrones y errores</span><span class="en">Modelling well: patterns and pitfalls</span></h1>
+<p class="lead"><span class="es">Ya sabes escribir UVL y analizarlo. Esta lección trata del oficio: cómo decidir qué es una feature, cómo estructurar el árbol, cuándo usar un grupo y cuándo una restricción, cómo reconocer los <em>smells</em> de un modelo y cómo refactorizarlo sin cambiar lo que significa. Termina con un caso real modelado paso a paso.</span><span class="en">You can already write UVL and analyse it. This lesson is about the craft: how to decide what a feature is, how to structure the tree, when to use a group and when a constraint, how to recognise a model's <em>smells</em> and how to refactor it without changing its meaning. It ends with a realistic case modelled step by step.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Convenciones de nombres y criterios de granularidad: feature, atributo o parámetro de configuración.</span><span class="en">Naming conventions and granularity criteria: feature, attribute or configuration parameter.</span></li>
+<li><span class="es">Usar features abstractas, grupos y restricciones con criterio, y documentar con atributos.</span><span class="en">How to use abstract features, groups and constraints judiciously, and how to document with attributes.</span></li>
+<li><span class="es">Reconocer y arreglar diez <em>smells</em> frecuentes, con ayuda de un linter interactivo.</span><span class="en">How to recognise and fix ten common <em>smells</em>, with the help of an interactive linter.</span></li>
+<li><span class="es">Refactorizar demostrando que el conjunto de configuraciones no cambia.</span><span class="en">How to refactor while proving the configuration set does not change.</span></li>
+<li><span class="es">Modelar un sistema realista de ~35 features de principio a fin y revisarlo con una checklist.</span><span class="en">How to model a realistic ~35-feature system end to end and review it with a checklist.</span></li>
+</ul></div>
+
+<h2 id="naming"><span class="es">Nombres</span><span class="en">Naming</span></h2>
+<p><span class="es">Un modelo se lee mucho más de lo que se escribe: lo leen el configurador, los desarrolladores que mapean features a código, los testers y los comerciales. Los nombres son la mitad de su valor.</span><span class="en">A model is read far more often than it is written: by the configurator, by developers mapping features to code, by testers and by sales people. Names are half its value.</span></p>
+<table>
+<tr><th><span class="es">Regla</span><span class="en">Rule</span></th><th><span class="es">Mal</span><span class="en">Bad</span></th><th><span class="es">Bien</span><span class="en">Good</span></th></tr>
+<tr><td><span class="es">Sustantivos que describen una capacidad, en positivo</span><span class="en">Nouns describing a capability, stated positively</span></td><td><code>NoHeadphoneJack</code>, <code>DisableLogs</code></td><td><code>HeadphoneJack</code>, <code>Logging</code></td></tr>
+<tr><td><span class="es">Un único estilo de mayúsculas en todo el modelo</span><span class="en">One single casing style across the model</span></td><td><code>wifi</code>, <code>BLE_Support</code>, <code>loraWan</code></td><td><code>WiFi</code>, <code>BLE</code>, <code>LoRaWAN</code></td></tr>
+<tr><td><span class="es">Nombres únicos y autoexplicativos, sin depender del padre</span><span class="en">Unique, self-explanatory names that do not depend on the parent</span></td><td><code>Basic</code> <span class="es">(¿básico qué?)</span><span class="en">(basic what?)</span></td><td><code>BasicLicense</code></td></tr>
+<tr><td><span class="es">Vocabulario del dominio, no de la implementación</span><span class="en">Domain vocabulary, not implementation vocabulary</span></td><td><code>libssl_v3</code>, <code>ifdef_GPU</code></td><td><code>TLS</code>, <code>GPU</code></td></tr>
+<tr><td><span class="es">Evitar nombres entre comillas si el modelo lo procesan herramientas</span><span class="en">Avoid quoted names if tools process the model</span></td><td><code>"Fast Charging"</code></td><td><code>FastCharging</code> + <code>{doc 'Fast charging'}</code></td></tr>
+</table>
+<div class="warn"><p><span class="es">Los nombres negativos son especialmente traicioneros: <code>!NoHeadphoneJack</code> es una doble negación, y la feature “quitar algo” suele indicar que el árbol está al revés. Modela la presencia de la capacidad, no su ausencia.</span><span class="en">Negative names are especially treacherous: <code>!NoHeadphoneJack</code> is a double negation, and a “remove something” feature usually signals that the tree is upside down. Model the presence of the capability, not its absence.</span></p></div>
+
+<h2 id="granularity"><span class="es">Granularidad: feature, atributo o parámetro</span><span class="en">Granularity: feature, attribute or parameter</span></h2>
+<p><span class="es">No todo lo que varía debe ser una feature. Una buena regla: <b>es una feature si cambia qué productos existen o qué artefactos se incluyen</b>. Si solo describe una propiedad de una feature, es un atributo; si es un valor que se ajusta en el despliegue sin cambiar el producto, probablemente ni siquiera pertenece al modelo.</span><span class="en">Not everything that varies should be a feature. A good rule: <b>it is a feature if it changes which products exist or which artefacts are included</b>. If it only describes a property of a feature, it is an attribute; if it is a value tuned at deployment without changing the product, it probably does not belong in the model at all.</span></p>
+<table>
+<tr><th><span class="es">Variación</span><span class="en">Variation</span></th><th><span class="es">Modelado recomendado</span><span class="en">Recommended modelling</span></th><th><span class="es">Por qué</span><span class="en">Why</span></th></tr>
+<tr><td><span class="es">Motor gasolina / diésel / eléctrico</span><span class="en">Petrol / diesel / electric engine</span></td><td><span class="es">grupo <code>alternative</code> de features</span><span class="en"><code>alternative</code> group of features</span></td><td><span class="es">Cambia componentes, código y reglas con otras features.</span><span class="en">It changes components, code and rules with other features.</span></td></tr>
+<tr><td><span class="es">Precio, peso, consumo de una feature</span><span class="en">Price, weight, power use of a feature</span></td><td><span class="es">atributo: <code>Camera {price 40, power 1.2}</code></span><span class="en">attribute: <code>Camera {price 40, power 1.2}</code></span></td><td><span class="es">Describe la feature; sirve para optimizar y para restricciones aritméticas.</span><span class="en">It describes the feature; useful for optimisation and arithmetic constraints.</span></td></tr>
+<tr><td><span class="es">Tamaño de buffer 64–4096</span><span class="en">Buffer size 64–4096</span></td><td><span class="es">feature tipada <code>Integer BufferSize</code> (nivel Type) o fuera del modelo</span><span class="en">typed feature <code>Integer BufferSize</code> (Type level) or outside the model</span></td><td><span class="es">4.000 features booleanas serían absurdas; si el valor no interactúa con otras reglas, es un parámetro de despliegue.</span><span class="en">4,000 Boolean features would be absurd; if the value does not interact with other rules, it is a deployment parameter.</span></td></tr>
+<tr><td><span class="es">Color de la carcasa (sin impacto técnico)</span><span class="en">Case colour (no technical impact)</span></td><td><span class="es">atributo o feature tipada <code>String</code>, o fuera del modelo</span><span class="en">attribute or <code>String</code> typed feature, or outside the model</span></td><td><span class="es">Modelar 12 colores como alternativas multiplica por 12 el número de configuraciones sin aportar información de ingeniería.</span><span class="en">Modelling 12 colours as alternatives multiplies the number of configurations by 12 without adding engineering information.</span></td></tr>
+<tr><td><span class="es">Número de sensores conectados (0..8)</span><span class="en">Number of connected sensors (0..8)</span></td><td><span class="es">cardinalidad de feature <code>Sensor cardinality [0..8]</code></span><span class="en">feature cardinality <code>Sensor cardinality [0..8]</code></span></td><td><span class="es">Cada instancia puede tener su propia subconfiguración (lección 05).</span><span class="en">Each instance can have its own sub-configuration (lesson 05).</span></td></tr>
+</table>
+<div class="tip"><p><span class="es">Pregunta de control: “¿hay alguna restricción, algún fichero de código o algún test que dependa de esto?”. Si la respuesta es no, no es una feature.</span><span class="en">Control question: “is there any constraint, source file or test that depends on this?”. If the answer is no, it is not a feature.</span></p></div>
+
+<h2 id="abstract"><span class="es">Features abstractas para estructurar</span><span class="en">Abstract features for structure</span></h2>
+<p><span class="es">Una feature <code>{abstract}</code> no se corresponde con ningún artefacto: solo agrupa. Úsalas para que el árbol refleje la estructura del dominio (Hardware, Software, Security…) y para dar un padre común a un grupo. Bien usadas, el árbol se lee como un índice. Recuerda que una abstracta sigue siendo una variable: si cuelga de un grupo opcional, sí cambia el número de configuraciones. Una abstracta <code>mandatory</code> que solo agrupa no cambia el número de configuraciones.</span><span class="en">An <code>{abstract}</code> feature corresponds to no artefact: it only groups. Use them so the tree reflects the domain structure (Hardware, Software, Security…) and to give a group a common parent. Used well, the tree reads like a table of contents. Remember that an abstract feature is still a variable: if it hangs from an optional group, it does change the number of configurations. A <code>mandatory</code> abstract feature that only groups does not change the number of configurations.</span></p>
+<div class="two">
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="260" data-title-es="Plano: 9 features en un nivel" data-title-en="Flat: 9 features on one level">
+features
+    Robot
+        mandatory
+            Battery
+        optional
+            Lidar
+            Camera
+            Bumper
+            WiFi
+            BLE
+            Arm
+            Gripper
+constraints
+    Gripper => Arm
+</script></div>
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="260" data-title-es="Estructurado con abstractas" data-title-en="Structured with abstract features">
+features
+    Robot {abstract}
+        mandatory
+            Battery
+            Sensing {abstract}
+                optional
+                    Lidar
+                    Camera
+                    Bumper
+            Comms {abstract}
+                optional
+                    WiFi
+                    BLE
+        optional
+            Arm
+                optional
+                    Gripper
+</script></div>
+</div>
+<p><span class="es">Ambos modelos tienen 96 configuraciones. El segundo añade dos abstractas obligatorias que no cambian el número, y sustituye la restricción <code>Gripper =&gt; Arm</code> por la jerarquía: Gripper es hija de Arm, que es lo que la restricción quería decir. Menos reglas, más estructura.</span><span class="en">Both models have 96 configurations. The second adds two mandatory abstract features that do not change the number, and replaces the constraint <code>Gripper =&gt; Arm</code> with hierarchy: Gripper is a child of Arm, which is what the constraint meant. Fewer rules, more structure.</span></p>
+
+<h2 id="group-vs-constraint"><span class="es">¿Grupo o restricción?</span><span class="en">Group or constraint?</span></h2>
+<p><span class="es">Casi cualquier grupo se puede escribir como restricciones, y viceversa. La pregunta es qué comunica mejor y qué se mantiene mejor:</span><span class="en">Almost any group can be written as constraints, and vice versa. The question is what communicates better and what is easier to maintain:</span></p>
+<ul>
+<li><span class="es"><b>Usa un grupo</b> cuando la relación es entre <em>hermanas</em> que representan opciones de una misma decisión: “elige un motor”, “al menos un método de pago”, “entre 1 y 3 idiomas”. El diagrama lo muestra, el configurador lo presenta como una pregunta, y las herramientas lo explotan (por ejemplo, para la propagación).</span><span class="en"><b>Use a group</b> when the relation is between <em>siblings</em> that represent options of the same decision: “choose an engine”, “at least one payment method”, “between 1 and 3 languages”. The diagram shows it, the configurator presents it as one question, and tools exploit it (for example, for propagation).</span></li>
+<li><span class="es"><b>Usa una restricción</b> cuando la relación cruza ramas del árbol (<i>cross-tree</i>): “la cámara 4K exige el procesador grande”. Si te ves escribiendo restricciones entre hermanas, probablemente falta un grupo.</span><span class="en"><b>Use a constraint</b> when the relation crosses branches of the tree (<i>cross-tree</i>): “the 4K camera requires the big processor”. If you find yourself writing constraints between siblings, a group is probably missing.</span></li>
+<li><span class="es"><b>Usa la jerarquía</b> cuando una feature solo tiene sentido dentro de otra (“Gripper requiere Arm” → Gripper hija de Arm).</span><span class="en"><b>Use hierarchy</b> when a feature only makes sense inside another (“Gripper requires Arm” → Gripper as a child of Arm).</span></li>
+</ul>
+
+<h2 id="webs"><span class="es">Evitar telarañas de restricciones</span><span class="en">Avoiding constraint webs</span></h2>
+<p><span class="es">En modelos reales es habitual que una parte importante de las features aparezca en alguna restricción cross-tree. Cada restricción acopla ramas del árbol: con muchas, el árbol deja de explicar el modelo y nadie puede predecir el efecto de un cambio. Algunas pautas:</span><span class="en">In real models it is common for a significant share of features to appear in some cross-tree constraint. Every constraint couples branches of the tree: with many of them the tree no longer explains the model and nobody can predict the effect of a change. Some guidelines:</span></p>
+<ul>
+<li><span class="es"><b>Restricciones cortas</b>: prefiere varias implicaciones simples (<code>A =&gt; B</code>) a una fórmula larga con cinco operadores. Son más fáciles de revisar, de explicar y de borrar.</span><span class="en"><b>Short constraints</b>: prefer several simple implications (<code>A =&gt; B</code>) over one long formula with five operators. They are easier to review, explain and delete.</span></li>
+<li><span class="es"><b>Cadenas cortas</b>: si A ⇒ B ⇒ C ⇒ D ⇒ E, el efecto de A es invisible al leerla. Si la cadena es real, quizá el árbol debería reflejarla.</span><span class="en"><b>Short chains</b>: if A ⇒ B ⇒ C ⇒ D ⇒ E, A's effect is invisible when you read it. If the chain is real, maybe the tree should reflect it.</span></li>
+<li><span class="es"><b>Mide</b> la proporción de features implicadas en restricciones (<i>cross-tree constraint ratio</i>) y vigila que no crezca sin control entre versiones.</span><span class="en"><b>Measure</b> the share of features involved in constraints (the <i>cross-tree constraint ratio</i>) and watch that it does not grow unchecked between versions.</span></li>
+<li><span class="es"><b>Agrupa y comenta</b> las restricciones por subsistema con comentarios <code>//</code>, y deja escrito el porqué de cada regla no obvia.</span><span class="en"><b>Group and comment</b> constraints by subsystem with <code>//</code> comments, and write down the reason for every non-obvious rule.</span></li>
+</ul>
+
+<h2 id="docs"><span class="es">Documentar con atributos</span><span class="en">Documenting with attributes</span></h2>
+<p><span class="es">Los atributos son pares clave-valor libres: además de datos numéricos para análisis (precio, memoria), sirven para que el modelo sea autodocumentado. Elige un pequeño vocabulario y úsalo en todo el modelo, por ejemplo <code>doc</code>, <code>owner</code>, <code>since</code> y <code>ticket</code>. Los generadores del build (lección 09) pueden copiar el <code>doc</code> a los comentarios de la cabecera generada, y el configurador puede mostrarlo como ayuda.</span><span class="en">Attributes are free key-value pairs: besides numeric data for analysis (price, memory), they make the model self-documenting. Pick a small vocabulary and use it across the model, for example <code>doc</code>, <code>owner</code>, <code>since</code> and <code>ticket</code>. Build generators (lesson 09) can copy <code>doc</code> into the comments of the generated header, and the configurator can show it as help.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="Atributos como documentación" data-title-en="Attributes as documentation">
+features
+    Robot {abstract, doc 'Warehouse robot product line'}
+        mandatory
+            Battery {doc 'Li-ion pack, 48 V', owner 'power-team', capacity 20}
+        optional
+            Lidar {doc '2D lidar for SLAM', owner 'perception', since '2.1', price 450}
+            Arm {doc 'Six-axis arm', owner 'manipulation', price 1200}
+                optional
+                    Gripper {doc 'Vacuum gripper', owner 'manipulation', since '2.4', price 300}
+</script>
+<div class="note"><p><span class="es">Los atributos no cambian el número de configuraciones salvo que los uses en restricciones aritméticas (lección 05). Por eso documentar con atributos es gratis desde el punto de vista del análisis.</span><span class="en">Attributes do not change the number of configurations unless you use them in arithmetic constraints (lesson 05). That is why documenting with attributes is free from the analysis point of view.</span></p></div>
+
+<h2 id="submodels"><span class="es">Dividir en submodelos</span><span class="en">Splitting into submodels</span></h2>
+<p><span class="es">Cuando un modelo supera unos cientos de features, o cuando distintas partes tienen dueños distintos, divídelo con <code>namespace</code> e <code>imports</code> (lección 06). Cada equipo mantiene su submodelo, y el modelo raíz los compone. Las restricciones que cruzan submodelos se escriben en el modelo que los importa, usando el alias como prefijo.</span><span class="en">When a model grows beyond a few hundred features, or when different parts have different owners, split it with <code>namespace</code> and <code>imports</code> (lesson 06). Each team maintains its submodel, and the root model composes them. Constraints crossing submodels are written in the importing model, using the alias as a prefix.</span></p>
+<div class="two">
+<pre class="code uvl">
+// gateway.uvl
+namespace Gateway
+
+imports
+    Connectivity as net
+    Security as sec
+
+features
+    Gateway {abstract}
+        mandatory
+            net.Connectivity
+            sec.Security
+
+constraints
+    net.Cellular =&gt; sec.TPM
+</pre>
+<pre class="code uvl">
+// Connectivity.uvl
+namespace Connectivity
+
+features
+    Connectivity {abstract}
+        mandatory
+            Uplink
+                or
+                    Ethernet
+                    Cellular
+                    WiFi
+</pre>
+</div>
+<div class="tip"><p><span class="es">Corta por donde el acoplamiento es bajo: si dos submodelos necesitan decenas de restricciones entre ellos, el corte está mal elegido. Una buena señal es que cada submodelo tenga sentido (y sea analizable) por sí solo. Recuerda que el motor didáctico de este curso analiza el modelo importador pero no carga los submodelos.</span><span class="en">Cut where coupling is low: if two submodels need dozens of constraints between them, the cut is badly chosen. A good sign is that each submodel makes sense (and can be analysed) on its own. Remember that this course's teaching engine analyses the importing model but does not load the submodels.</span></p></div>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">El tamaño de la caché de un servidor (de 16 MB a 64 GB) no participa en ninguna restricción. ¿Cómo lo modelas?</span><span class="en">A server's cache size (16 MB to 64 GB) takes part in no constraint. How do you model it?</span></p>
+<ol><li><span class="es">Como un grupo <code>alternative</code> con una feature por tamaño posible.</span><span class="en">As an <code>alternative</code> group with one feature per possible size.</span></li><li><span class="es">Como un grupo <code>or</code>.</span><span class="en">As an <code>or</code> group.</span></li><li><span class="es">Como un parámetro de despliegue fuera del modelo, o como mucho una feature tipada <code>Integer</code>.</span><span class="en">As a deployment parameter outside the model, or at most an <code>Integer</code> typed feature.</span></li></ol>
+<p class="why"><span class="es">Si no interactúa con otras reglas ni cambia los artefactos, convertirlo en features solo infla el modelo y el número de configuraciones.</span><span class="en">If it neither interacts with other rules nor changes the artefacts, turning it into features only inflates the model and the number of configurations.</span></p>
+</div>
+
+<h2 id="smells"><span class="es">Catálogo de smells</span><span class="en">Catalogue of smells</span></h2>
+<p><span class="es">Un <b>smell</b> es un síntoma de que algo puede estar mal. Algunos son errores seguros (feature muerta, modelo vacío); otros, señales que merece la pena revisar (restricciones redundantes, grupos de un solo hijo). La mayoría se detectan con los análisis de la lección 08. Este es el resumen; debajo tienes cada uno con un laboratorio.</span><span class="en">A <b>smell</b> is a symptom that something may be wrong. Some are certain errors (dead feature, void model); others are signals worth reviewing (redundant constraints, single-child groups). Most are detected with the analyses from lesson 08. This is the summary; below you have each one with a lab.</span></p>
+<table>
+<tr><th>Smell</th><th><span class="es">Detección</span><span class="en">Detection</span></th><th><span class="es">Arreglo típico</span><span class="en">Typical fix</span></th></tr>
+<tr><td><span class="es">1. Feature muerta</span><span class="en">1. Dead feature</span></td><td><code>¬SAT(φ ∧ f)</code></td><td><span class="es">Encontrar la explicación mínima y corregir la regla errónea</span><span class="en">Find the minimal explanation and correct the wrong rule</span></td></tr>
+<tr><td><span class="es">2. Falsa opcional</span><span class="en">2. False-optional</span></td><td><span class="es">core pero opcional en el árbol</span><span class="en">core but optional in the tree</span></td><td><span class="es">Hacerla <code>mandatory</code> o relajar la regla</span><span class="en">Make it <code>mandatory</code> or relax the rule</span></td></tr>
+<tr><td><span class="es">3. Restricción redundante</span><span class="en">3. Redundant constraint</span></td><td><span class="es">mismo conteo sin ella</span><span class="en">same count without it</span></td><td><span class="es">Borrarla (o documentar por qué se mantiene)</span><span class="en">Delete it (or document why it stays)</span></td></tr>
+<tr><td><span class="es">4. Modelo vacío</span><span class="en">4. Void model</span></td><td><code>¬SAT(φ)</code></td><td><span class="es">Explicación mínima del conflicto</span><span class="en">Minimal explanation of the conflict</span></td></tr>
+<tr><td><span class="es">5. <code>or</code> donde se quería <code>alternative</code></span><span class="en">5. <code>or</code> where <code>alternative</code> was meant</span></td><td><span class="es">configuraciones absurdas en la lista; o restricciones de exclusión entre hermanas</span><span class="en">absurd configurations in the list; or exclusion constraints between siblings</span></td><td><span class="es">Cambiar el tipo de grupo</span><span class="en">Change the group type</span></td></tr>
+<tr><td><span class="es">6. Grupo de un solo hijo</span><span class="en">6. Single-child group</span></td><td><span class="es">inspección del árbol</span><span class="en">tree inspection</span></td><td><span class="es"><code>mandatory</code>/<code>optional</code>, o fusionar con el padre</span><span class="en"><code>mandatory</code>/<code>optional</code>, or merge into the parent</span></td></tr>
+<tr><td><span class="es">7. Obligatoria bajo opcional malinterpretada</span><span class="en">7. Misread mandatory-under-optional</span></td><td><span class="es">commonality &lt; 100 % en una “obligatoria”</span><span class="en">commonality &lt; 100 % on a “mandatory” one</span></td><td><span class="es">Entender la semántica relativa al padre</span><span class="en">Understand the parent-relative semantics</span></td></tr>
+<tr><td><span class="es">8. Semántica duplicada</span><span class="en">8. Duplicated semantics</span></td><td><span class="es">restricción que repite el árbol u otra regla</span><span class="en">constraint restating the tree or another rule</span></td><td><span class="es">Dejar una sola fuente de verdad</span><span class="en">Keep a single source of truth</span></td></tr>
+<tr><td><span class="es">9. Árbol sobrerrestringido</span><span class="en">9. Over-constrained tree</span></td><td><span class="es">muchas core / poquísimas configuraciones</span><span class="en">many core features / very few configurations</span></td><td><span class="es">Mover a la estructura o eliminar features sin variabilidad</span><span class="en">Move into the structure or remove features without variability</span></td></tr>
+<tr><td><span class="es">10. Ciclos de implicaciones</span><span class="en">10. Implication cycles</span></td><td><span class="es">conjuntos atómicos no explicados por el árbol</span><span class="en">atomic sets not explained by the tree</span></td><td><span class="es">Fusionar en una feature o romper el ciclo</span><span class="en">Merge into one feature or break the cycle</span></td></tr>
+</table>
+
+<h3 id="linter"><span class="es">Un linter de modelos</span><span class="en">A model linter</span></h3>
+<p><span class="es">Este linter aplica los análisis de la lección 08 al modelo del laboratorio y añade comprobaciones de estilo. El modelo de partida tiene casi todos los smells a la vez; arréglalos uno a uno y mira cómo desaparecen los avisos.</span><span class="en">This linter applies the analyses from lesson 08 to the lab's model and adds style checks. The starting model has almost every smell at once; fix them one by one and watch the warnings disappear.</span></p>
+<div id="lintlab">
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="Un móvil con (casi) todos los smells" data-title-en="A phone with (almost) every smell">
+features
+    Phone
+        mandatory
+            Screen
+                or
+                    Small
+                    Large
+            Battery
+                alternative
+                    Standard
+        optional
+            Camera
+                mandatory
+                    Lens
+            NoHeadphoneJack
+            "Fast Charging"
+            Wireless
+constraints
+    Small => !Large
+    Camera => Phone
+    Wireless => "Fast Charging"
+    "Fast Charging" => Wireless
+    NoHeadphoneJack => Camera
+    Camera => !NoHeadphoneJack
+</script>
+</div>
+<div class="wbox" id="linter-out"><h4><span class="es">Informe del linter</span><span class="en">Linter report</span></h4><div data-o="out"></div></div>
+<script>
+(function () {
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const box = document.getElementById('linter-out');
+  let ta = null;
+  function lint(src) {
+    const out = [];
+    const add = (lvl, code, es, en) => out.push({ lvl, code, es, en });
+    let m, an;
+    try { m = UVL.load(src); an = new UVL.Analyzer(m); } catch (e) { add('e', 'PARSE', 'Error de sintaxis: ' + E(e.message), 'Syntax error: ' + E(e.message)); return out; }
+    const total = an.count();
+    if (total === 0n) { add('e', 'VOID', 'Modelo vacío: ninguna configuración es válida. No tiene sentido seguir analizando.', 'Void model: no configuration is valid. There is no point in analysing further.'); return out; }
+    const rep = an.report();
+    rep.dead.forEach((f) => add('e', 'DEAD', `<code>${E(f)}</code> está muerta: no aparece en ningún producto.`, `<code>${E(f)}</code> is dead: it appears in no product.`));
+    rep.falseOptional.forEach((f) => add('w', 'FALSE-OPT', `<code>${E(f)}</code> es falsa opcional: el árbol dice opcional, pero está siempre.`, `<code>${E(f)}</code> is false-optional: the tree says optional, but it is always there.`));
+    // redundant constraints
+    if (m.constraints.length <= 40) {
+      const lines = src.split('\n');
+      m.constraints.forEach((c) => {
+        const without = lines.filter((_, i) => i !== c.line - 1).join('\n');
+        try { const c2 = new UVL.Analyzer(UVL.load(without)).count(); if (c2 === total) add('w', 'REDUNDANT', `<code>${E(c.src)}</code> es redundante: quitarla no cambia las ${total} configuraciones.`, `<code>${E(c.src)}</code> is redundant: removing it does not change the ${total} configurations.`); } catch (e) { /* ignore */ }
+      });
+    }
+    // groups
+    for (const f of m.features.values()) for (const g of f.groups) {
+      const kids = g.children.map((c) => c.name);
+      if ((g.kind === 'alternative' || g.kind === 'or' || g.kind === 'cardinality') && kids.length === 1) add('w', 'SINGLE-CHILD', `<code>${E(f.name)}</code> tiene un grupo <code>${E(g.kind === 'cardinality' ? g.card.text : g.kind)}</code> con un solo hijo: equivale a <code>mandatory</code>.`, `<code>${E(f.name)}</code> has a <code>${E(g.kind === 'cardinality' ? g.card.text : g.kind)}</code> group with a single child: it is equivalent to <code>mandatory</code>.`);
+      if (g.kind === 'or' && kids.length > 1) {
+        let excl = true; for (let i = 0; i < kids.length && excl; i++) for (let j = i + 1; j < kids.length; j++) if (an.count({ [kids[i]]: true, [kids[j]]: true }) > 0n) { excl = false; break; }
+        if (excl) add('w', 'OR-AS-ALT', `El grupo <code>or</code> de <code>${E(f.name)}</code> nunca admite dos hijos a la vez: debería ser <code>alternative</code>.`, `The <code>or</code> group of <code>${E(f.name)}</code> never allows two children together: it should be <code>alternative</code>.`);
+      }
+    }
+    // atomic sets not explained by mandatory edges
+    const treeRep = {}; const find = (x) => (treeRep[x] === x ? x : (treeRep[x] = find(treeRep[x])));
+    an.names.forEach((n) => (treeRep[n] = n));
+    for (const f of m.features.values()) for (const g of f.groups) if (g.kind === 'mandatory') g.children.forEach((c) => (treeRep[find(c.name)] = find(f.name)));
+    const live = an.names.filter((n) => !rep.dead.includes(n) && !rep.core.includes(n));
+    const sets = [];
+    for (const n of live) { const s = sets.find((S) => an.count({ [S[0]]: true, [n]: false }) === 0n && an.count({ [S[0]]: false, [n]: true }) === 0n); if (s) s.push(n); else sets.push([n]); }
+    sets.filter((S) => new Set(S.map(find)).size > 1).forEach((S) => add('w', 'CYCLE', `{${S.map(E).join(', ')}} van siempre juntas por restricciones (ciclo de implicaciones): ¿son en realidad una sola feature?`, `{${S.map(E).join(', ')}} always go together because of constraints (implication cycle): are they really a single feature?`));
+    // naming
+    for (const n of an.names) {
+      if (/^(No|Not|Without|Disable)[A-Z_ ]/.test(n)) add('i', 'NEG-NAME', `<code>${E(n)}</code> tiene un nombre negativo: modela la presencia, no la ausencia.`, `<code>${E(n)}</code> has a negative name: model presence, not absence.`);
+      if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(n)) add('i', 'QUOTED', `<code>${E(n)}</code> necesita comillas: mejor un identificador simple y un atributo <code>doc</code>.`, `<code>${E(n)}</code> needs quotes: prefer a plain identifier and a <code>doc</code> attribute.`);
+    }
+    const inCons = new Set(); const walk = (e) => { if (!e) return; if (e.op === 'ref' && e.kind === 'feature') inCons.add(e.name); walk(e.a); walk(e.b); (e.args || []).forEach((x) => typeof x === 'object' && walk(x)); };
+    m.constraints.forEach(walk);
+    const ctcr = inCons.size / an.names.length;
+    add('i', 'METRICS', `${an.names.length} features, ${m.constraints.length} restricciones, ${UVL.prettyBig(total)} configuraciones; ratio de features en restricciones (CTCR) = ${(ctcr * 100).toFixed(0)} %.`, `${an.names.length} features, ${m.constraints.length} constraints, ${UVL.prettyBig(total)} configurations; cross-tree constraint ratio (CTCR) = ${(ctcr * 100).toFixed(0)} %.`);
+    return out;
+  }
+  function render() {
+    if (!ta) return;
+    const items = lint(ta.value);
+    const errs = items.filter((x) => x.lvl === 'e').length, warns = items.filter((x) => x.lvl === 'w').length;
+    box.querySelector('[data-o=out]').innerHTML = `<p>${errs ? `<span class="koc">${errs} ${T('errores', 'errors')}</span>` : `<span class="okc">0 ${T('errores', 'errors')}</span>`} · ${warns} ${T('avisos', 'warnings')}</p><ul class="lint">${items.map((x) => `<li class="${x.lvl}"><b>${x.code}</b>${T(x.es, x.en)}</li>`).join('')}</ul>`;
+  }
+  document.addEventListener('learnuvl-ready', () => {
+    const host = document.getElementById('lintlab'); ta = host.querySelector('textarea');
+    let tm; ta.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(render, 300); });
+    host.querySelector('[data-act=reset]').addEventListener('click', () => setTimeout(render, 50));
+    render();
+  });
+  document.addEventListener('langchange', render);
+})();
+</script>
+<p><span class="es">Fíjate en cómo se encadenan los problemas: <code>NoHeadphoneJack</code> está muerta porque exige Camera y Camera la excluye; <code>Standard</code> sale como falsa opcional porque es el único hijo de un <code>alternative</code>; y <code>Small =&gt; !Large</code> es la firma de un <code>or</code> que debía ser <code>alternative</code>. La versión limpia está en el ejercicio final.</span><span class="en">Notice how the problems chain: <code>NoHeadphoneJack</code> is dead because it requires Camera and Camera excludes it; <code>Standard</code> shows up as false-optional because it is the only child of an <code>alternative</code>; and <code>Small =&gt; !Large</code> is the signature of an <code>or</code> that should have been <code>alternative</code>. The clean version is in the final exercise.</span></p>
+
+<div class="smell">
+<h3><span class="es">Smells 1–4: muertas, falsas opcionales, redundancia y vacío</span><span class="en">Smells 1–4: dead, false-optional, redundancy and void</span></h3>
+<p><span class="es">Los viste a fondo en la lección <a href="08-analysis.html">08</a>. Desde el punto de vista del modelado, su causa común es la misma: <b>reglas añadidas en momentos distintos por personas distintas</b>, cada una razonable por separado. Por eso el arreglo nunca es “borrar la feature muerta”, sino encontrar la explicación mínima y preguntar al dueño de cada regla cuál refleja la realidad. Este modelo de casa inteligente tiene una feature muerta; en los ejercicios te tocará arreglarla.</span><span class="en">You saw them in depth in lesson <a href="08-analysis.html">08</a>. From the modelling point of view their common cause is the same: <b>rules added at different times by different people</b>, each reasonable on its own. That is why the fix is never “delete the dead feature”, but finding the minimal explanation and asking each rule's owner which one reflects reality. This smart-home model has a dead feature; in the exercises you will have to fix it.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,logic" data-title-es="Smell 1: Cameras está muerta" data-title-en="Smell 1: Cameras is dead">
+features
+    Home
+        mandatory
+            Hub
+                alternative
+                    Zigbee
+                    Matter
+        optional
+            Cameras
+            CloudBackup
+            LocalStorage
+constraints
+    Cameras => LocalStorage
+    LocalStorage => Zigbee
+    Cameras => Matter
+</script>
+</div>
+
+<div class="smell">
+<h3><span class="es">Smell 5: <code>or</code> donde se quería <code>alternative</code></span><span class="en">Smell 5: <code>or</code> where <code>alternative</code> was meant</span></h3>
+<p><span class="es">Es el error de modelado más frecuente entre principiantes: “el teléfono viene en negro, blanco o azul” se lee como “o” en el lenguaje natural, pero un teléfono no puede ser de dos colores. Con <code>or</code> el modelo admite 7 combinaciones de color; con <code>alternative</code>, 3. Mira la pestaña de configuraciones: la fila con los tres colores a la vez delata el error. La variante “camuflada” es un <code>or</code> acompañado de restricciones <code>A =&gt; !B</code> entre todas las hermanas.</span><span class="en">It is the most common modelling mistake among beginners: “the phone comes in black, white or blue” reads as “or” in natural language, but a phone cannot be two colours. With <code>or</code> the model allows 7 colour combinations; with <code>alternative</code>, 3. Look at the configurations tab: the row with all three colours at once gives the mistake away. The “camouflaged” variant is an <code>or</code> together with <code>A =&gt; !B</code> constraints between all siblings.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis,diagram" data-title-es="Cambia or por alternative y compara la lista" data-title-en="Change or to alternative and compare the list">
+features
+    Phone
+        mandatory
+            Color
+                or
+                    Black
+                    White
+                    Blue
+</script>
+</div>
+
+<div class="smell">
+<h3><span class="es">Smell 6: grupos de un solo hijo</span><span class="en">Smell 6: single-child groups</span></h3>
+<p><span class="es">Un <code>alternative</code> o un <code>or</code> con un único hijo obliga a elegir ese hijo: es un <code>mandatory</code> disfrazado. Suele ser el resto de un modelo en el que se borraron opciones, o un hueco “para el futuro”. El análisis incluso lo marca como falsa opcional, porque el miembro de un grupo no es obligatorio en el árbol. Arreglo: usa <code>mandatory</code>, o si el hijo no aporta nada, fusiónalo con su padre.</span><span class="en">An <code>alternative</code> or an <code>or</code> with a single child forces that child: it is a disguised <code>mandatory</code>. It is usually the leftover of a model where options were deleted, or a placeholder “for the future”. The analysis even flags it as false-optional, because a group member is not mandatory in the tree. Fix: use <code>mandatory</code>, or if the child adds nothing, merge it into its parent.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="Petrol es falsa opcional: el grupo tiene un solo hijo" data-title-en="Petrol is false-optional: the group has a single child">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+        optional
+            TowBar
+</script>
+</div>
+
+<div class="smell">
+<h3><span class="es">Smell 7: obligatoria bajo un padre opcional</span><span class="en">Smell 7: mandatory under an optional parent</span></h3>
+<p><span class="es">No es un defecto del modelo sino de su lectura, y provoca defectos al “arreglarlo”. <code>mandatory</code> significa “si está el padre, está el hijo”, no “está en todos los productos”. Aquí <code>Maps</code> es obligatoria respecto a <code>Navigation</code>, pero Navigation es opcional: Maps aparece en 2 de los 3 productos (66,7 %). Quien no lo entiende añade <code>Car =&gt; Maps</code> “para que sea obligatoria de verdad”… y convierte a Navigation en falsa opcional. Pruébalo.</span><span class="en">It is not a defect of the model but of how it is read, and it causes defects when people “fix” it. <code>mandatory</code> means “if the parent is there, the child is there”, not “it is in every product”. Here <code>Maps</code> is mandatory relative to <code>Navigation</code>, but Navigation is optional: Maps appears in 2 of the 3 products (66.7 %). Someone who misunderstands this adds <code>Car =&gt; Maps</code> “to make it really mandatory”… and turns Navigation into a false-optional feature. Try it.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-pct data-title-es="Maps es obligatoria… solo si hay Navigation" data-title-en="Maps is mandatory… only if Navigation is there">
+features
+    Car
+        mandatory
+            Engine
+        optional
+            Navigation
+                mandatory
+                    Maps
+                optional
+                    TrafficInfo
+</script>
+</div>
+
+<div class="smell">
+<h3><span class="es">Smells 8 y 9: semántica duplicada y árbol sobrerrestringido</span><span class="en">Smells 8 and 9: duplicated semantics and over-constrained tree</span></h3>
+<p><span class="es">Una restricción que repite lo que ya dice el árbol (<code>Child =&gt; Parent</code>, <code>A =&gt; !B</code> entre hermanas de un <code>alternative</code>) o lo que ya dice otra restricción (<code>A =&gt; B</code> y <code>!B =&gt; !A</code>, que es su contrarrecíproca) no cambia nada… hasta que alguien edita una de las dos copias y no la otra. Mantén una sola fuente de verdad. El caso extremo es el árbol sobrerrestringido: tantas reglas que casi todo es core y apenas quedan configuraciones. Si una feature es core, no es variabilidad: sácala del modelo o hazla <code>mandatory</code> de forma explícita.</span><span class="en">A constraint that repeats what the tree already says (<code>Child =&gt; Parent</code>, <code>A =&gt; !B</code> between siblings of an <code>alternative</code>) or what another constraint already says (<code>A =&gt; B</code> and <code>!B =&gt; !A</code>, its contrapositive) changes nothing… until someone edits one copy and not the other. Keep a single source of truth. The extreme case is the over-constrained tree: so many rules that almost everything is core and hardly any configurations remain. If a feature is core, it is not variability: take it out of the model or make it explicitly <code>mandatory</code>.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,logic" data-title-es="Cinco restricciones, ninguna necesaria salvo una" data-title-en="Five constraints, none needed except one">
+features
+    Shop
+        mandatory
+            Shipping
+                alternative
+                    Standard
+                    Express
+                    Pickup
+        optional
+            GiftWrap
+            Tracking
+constraints
+    Standard => Shipping
+    Standard => !Express
+    Tracking => !Pickup
+    Pickup => !Tracking
+    GiftWrap => Shop
+</script>
+<p><span class="es">Comenta las restricciones una a una (con <code>//</code>) y observa que el número de configuraciones solo cambia si comentas <em>a la vez</em> <code>Tracking =&gt; !Pickup</code> y <code>Pickup =&gt; !Tracking</code>: son la misma regla escrita dos veces.</span><span class="en">Comment the constraints out one by one (with <code>//</code>) and notice that the number of configurations only changes if you comment out <em>both</em> <code>Tracking =&gt; !Pickup</code> and <code>Pickup =&gt; !Tracking</code> at once: they are the same rule written twice.</span></p>
+</div>
+
+<div class="smell">
+<h3><span class="es">Smell 10: ciclos de implicaciones que colapsan features</span><span class="en">Smell 10: implication cycles that collapse features</span></h3>
+<p><span class="es"><code>A =&gt; B</code>, <code>B =&gt; C</code> y <code>C =&gt; A</code> hacen que A, B y C formen un conjunto atómico: siempre juntas o ninguna. El modelo ofrece tres casillas donde en realidad hay una decisión. A veces es intencionado (un paquete comercial que agrupa tres componentes), pero entonces se modela mejor como <em>una</em> feature con hijos obligatorios. Si no es intencionado, alguna implicación sobra.</span><span class="en"><code>A =&gt; B</code>, <code>B =&gt; C</code> and <code>C =&gt; A</code> make A, B and C an atomic set: always together or none. The model offers three checkboxes where there is really one decision. Sometimes it is intended (a commercial bundle grouping three components), but then it is better modelled as <em>one</em> feature with mandatory children. If it is not intended, some implication is superfluous.</span></p>
+<div class="two">
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="270" data-title-es="Ciclo: 3 casillas, 1 decisión" data-title-en="Cycle: 3 boxes, 1 decision">
+features
+    Car
+        optional
+            ParkAssist
+            RearCamera
+            Sensors
+            Heating
+constraints
+    ParkAssist => RearCamera
+    RearCamera => Sensors
+    Sensors => ParkAssist
+</script></div>
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="270" data-title-es="Refactor: un paquete con hijos obligatorios" data-title-en="Refactor: a bundle with mandatory children">
+features
+    Car
+        optional
+            ParkingPack
+                mandatory
+                    ParkAssist
+                    RearCamera
+                    Sensors
+            Heating
+</script></div>
+</div>
+<p><span class="es">Ambos tienen 4 configuraciones, pero el segundo dice la verdad: hay un paquete de aparcamiento que se compra entero. Fíjate en que este refactor <em>añade</em> una feature (ParkingPack), así que no es una equivalencia estricta de conjuntos: es equivalente si proyectas sobre las features originales.</span><span class="en">Both have 4 configurations, but the second tells the truth: there is a parking pack that is bought as a whole. Notice that this refactoring <em>adds</em> a feature (ParkingPack), so it is not a strict set equivalence: it is equivalent when you project onto the original features.</span></p>
+</div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">En el modelo del coche, <code>Maps</code> es hija <code>mandatory</code> de la opcional <code>Navigation</code>. ¿En qué fracción de configuraciones está Maps?</span><span class="en">In the car model, <code>Maps</code> is a <code>mandatory</code> child of the optional <code>Navigation</code>. In what fraction of configurations is Maps present?</span></p>
+<ol><li>100 %</li><li><span class="es">Exactamente en las mismas que Navigation (2 de 3, un 66,7 %)</span><span class="en">Exactly in the same ones as Navigation (2 out of 3, 66.7 %)</span></li><li>0 %</li><li>25 %</li></ol>
+<p class="why"><span class="es"><code>mandatory</code> es relativo al padre: Maps ⇔ Navigation. Ambas forman un conjunto atómico (por el árbol, lo cual es perfectamente correcto).</span><span class="en"><code>mandatory</code> is relative to the parent: Maps ⇔ Navigation. They form an atomic set (because of the tree, which is perfectly fine).</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Ves un grupo <code>or</code> de tres hijos y tres restricciones <code>A =&gt; !B</code>, <code>A =&gt; !C</code>, <code>B =&gt; !C</code>. ¿Qué smell es y cómo se arregla?</span><span class="en">You see an <code>or</code> group of three children and three constraints <code>A =&gt; !B</code>, <code>A =&gt; !C</code>, <code>B =&gt; !C</code>. Which smell is it and how do you fix it?</span></p>
+<ol><li><span class="es">Un <code>or</code> que debía ser <code>alternative</code>: cambia el grupo y borra las tres restricciones.</span><span class="en">An <code>or</code> that should be <code>alternative</code>: change the group and delete the three constraints.</span></li><li><span class="es">Una feature muerta: borra A.</span><span class="en">A dead feature: delete A.</span></li><li><span class="es">Un modelo vacío: añade más restricciones.</span><span class="en">A void model: add more constraints.</span></li></ol>
+<p class="why"><span class="es"><code>or</code> + exclusión mutua entre todas las hermanas = <code>alternative</code>. El conjunto de configuraciones es idéntico y desaparecen tres reglas.</span><span class="en"><code>or</code> + mutual exclusion between all siblings = <code>alternative</code>. The configuration set is identical and three rules disappear.</span></p>
+</div>
+
+<h2 id="refactoring"><span class="es">Refactorizaciones que preservan el significado</span><span class="en">Refactorings that preserve meaning</span></h2>
+<p><span class="es">Refactorizar un modelo es cambiar su forma sin cambiar su <b>conjunto de configuraciones</b>. Thüm, Batory y Kästner (ICSE 2009) clasificaron las ediciones de un feature model en <i>refactorizaciones</i> (mismo conjunto), <i>generalizaciones</i> (se añaden productos), <i>especializaciones</i> (se quitan) y ediciones arbitrarias. Algunas refactorizaciones habituales:</span><span class="en">Refactoring a model means changing its shape without changing its <b>configuration set</b>. Thüm, Batory and Kästner (ICSE 2009) classified feature-model edits into <i>refactorings</i> (same set), <i>generalisations</i> (products added), <i>specialisations</i> (products removed) and arbitrary edits. Some common refactorings:</span></p>
+<ul>
+<li><span class="es"><code>or</code> + exclusiones mutuas → <code>alternative</code>.</span><span class="en"><code>or</code> + mutual exclusions → <code>alternative</code>.</span></li>
+<li><span class="es">Borrar restricciones redundantes (una a una, recomprobando cada vez: recuerda que la redundancia es relativa).</span><span class="en">Delete redundant constraints (one at a time, re-checking each time: remember that redundancy is relative).</span></li>
+<li><span class="es"><code>A =&gt; P</code> con A opcional bajo la raíz → mover A bajo P (si P no está en un grupo que cambie su significado).</span><span class="en"><code>A =&gt; P</code> with A optional under the root → move A under P (if P is not in a group that would change its meaning).</span></li>
+<li><span class="es">Grupo de un hijo → <code>mandatory</code>.</span><span class="en">Single-child group → <code>mandatory</code>.</span></li>
+<li><span class="es">Introducir una abstracta obligatoria para agrupar hermanas.</span><span class="en">Introduce a mandatory abstract feature to group siblings.</span></li>
+</ul>
+<p><span class="es">¿Cómo demuestras que un refactor es correcto? <b>Igual número de configuraciones es necesario pero no suficiente</b>: dos modelos pueden tener 10 configuraciones distintas cada uno. Lo correcto es comprobar que cada configuración de uno es válida en el otro (o, con un solver, que <code>φ<sub>1</sub> ∧ ¬φ<sub>2</sub></code> es insatisfacible; con conteos iguales basta una dirección). El comparador de abajo hace exactamente eso con los dos laboratorios.</span><span class="en">How do you prove a refactoring is correct? <b>Equal numbers of configurations are necessary but not sufficient</b>: two models can each have 10 different configurations. The right check is that every configuration of one is valid in the other (or, with a solver, that <code>φ<sub>1</sub> ∧ ¬φ<sub>2</sub></code> is unsatisfiable; with equal counts one direction suffices). The comparator below does exactly that with the two labs.</span></p>
+<div class="two">
+<div id="refA"><script type="text/uvl" data-lab data-tabs="analysis,all" data-height="330" data-title-es="Antes" data-title-en="Before">
+features
+    Shop
+        mandatory
+            Shipping
+                or
+                    Standard
+                    Express
+                    Pickup
+        optional
+            GiftWrap
+            Tracking
+constraints
+    Standard => !Express
+    Standard => !Pickup
+    Express => !Pickup
+    GiftWrap => Shipping
+    Tracking => Standard | Express
+</script></div>
+<div id="refB"><script type="text/uvl" data-lab data-tabs="analysis,all" data-height="330" data-title-es="Después" data-title-en="After">
+features
+    Shop
+        mandatory
+            Shipping
+                alternative
+                    Standard
+                    Express
+                    Pickup
+        optional
+            GiftWrap
+            Tracking
+constraints
+    Tracking => !Pickup
+</script></div>
+</div>
+<div class="wbox" id="equiv"><h4><span class="es">Comparador de modelos</span><span class="en">Model comparator</span></h4><div data-o="out"></div></div>
+<script>
+(function () {
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const box = document.getElementById('equiv');
+  let ta = null, tb = null;
+  function render() {
+    if (!ta || !tb) return;
+    const out = box.querySelector('[data-o=out]');
+    let A, B;
+    try { A = new UVL.Analyzer(UVL.load(ta.value)); B = new UVL.Analyzer(UVL.load(tb.value)); } catch (e) { out.innerHTML = `<p class="koc">${E(e.message)}</p>`; return; }
+    const ca = A.count(), cb = B.count();
+    const na = new Set(A.names), nb = new Set(B.names);
+    const onlyA = A.names.filter((n) => !nb.has(n)), onlyB = B.names.filter((n) => !na.has(n));
+    let html = `<table><tr><th></th><th>${T('Antes', 'Before')}</th><th>${T('Después', 'After')}</th></tr><tr><td>${T('Configuraciones', 'Configurations')}</td><td><b>${ca}</b></td><td><b>${cb}</b></td></tr><tr><td>${T('Restricciones', 'Constraints')}</td><td>${A.model.constraints.length}</td><td>${B.model.constraints.length}</td></tr></table>`;
+    if (onlyA.length || onlyB.length) {
+      html += `<p class="koc">${T('Los modelos no tienen las mismas features', 'The models do not have the same features')}: ${onlyA.map((n) => `−<code>${E(n)}</code>`).join(' ')} ${onlyB.map((n) => `+<code>${E(n)}</code>`).join(' ')}. ${T('No se puede comparar conjunto a conjunto (habría que proyectar).', 'They cannot be compared set by set (projection would be needed).')}</p>`;
+    } else if (ca > 4096n || cb > 4096n) {
+      html += `<p>${T('Demasiadas configuraciones para compararlas una a una en el navegador.', 'Too many configurations to compare one by one in the browser.')}</p>`;
+    } else {
+      const key = (c) => c.slice().sort().join('|');
+      const sb = new Set(B.all(5000).map(key)), sa = new Set(A.all(5000).map(key));
+      const lost = [...sa].filter((k) => !sb.has(k)), gained = [...sb].filter((k) => !sa.has(k));
+      if (!lost.length && !gained.length) html += `<p class="okc">✔ ${T('Refactorización correcta: los dos modelos tienen exactamente el mismo conjunto de configuraciones.', 'Correct refactoring: both models have exactly the same set of configurations.')}</p>`;
+      else {
+        const kind = !lost.length ? T('una generalización (solo añade productos)', 'a generalisation (only adds products)') : !gained.length ? T('una especialización (solo quita productos)', 'a specialisation (only removes products)') : T('una edición arbitraria', 'an arbitrary edit');
+        html += `<p class="koc">✖ ${T('No es una refactorización: es', 'Not a refactoring: it is')} ${kind}${ca === cb ? T(' — ¡aunque el número de configuraciones coincide!', ' — even though the number of configurations matches!') : ''}</p>`;
+        const show = (arr, s) => arr.slice(0, 6).map((k) => `<div class="mono" style="font:.8rem var(--mono)">${s} {${E(k.split('|').join(', '))}}</div>`).join('');
+        html += show(lost, '−') + show(gained, '+');
+      }
+    }
+    out.innerHTML = html;
+  }
+  document.addEventListener('learnuvl-ready', () => {
+    const a = document.getElementById('refA'), b = document.getElementById('refB');
+    ta = a.querySelector('textarea'); tb = b.querySelector('textarea');
+    let tm; const sched = () => { clearTimeout(tm); tm = setTimeout(render, 300); };
+    ta.addEventListener('input', sched); tb.addEventListener('input', sched);
+    a.querySelector('[data-act=reset]').addEventListener('click', () => setTimeout(render, 50));
+    b.querySelector('[data-act=reset]').addEventListener('click', () => setTimeout(render, 50));
+    render();
+  });
+  document.addEventListener('langchange', render);
+})();
+</script>
+<div class="tip"><p><span class="es">Experimento: en “Después”, cambia <code>Tracking =&gt; !Pickup</code> por <code>Tracking =&gt; !Express</code>. El número de configuraciones sigue siendo 10, pero el comparador detecta que los conjuntos son distintos. Por eso un CI que solo compara conteos no basta para aprobar un refactor.</span><span class="en">Experiment: in “After”, change <code>Tracking =&gt; !Pickup</code> to <code>Tracking =&gt; !Express</code>. The number of configurations is still 10, but the comparator detects that the sets differ. That is why a CI check that only compares counts is not enough to approve a refactoring.</span></p></div>
+
+<h2 id="case"><span class="es">Caso de estudio: una pasarela IoT industrial</span><span class="en">Case study: an industrial IoT gateway</span></h2>
+<p><span class="es">Una empresa fabrica pasarelas IoT para fábricas: recogen datos de buses de campo (Modbus, CAN, Zigbee, LoRaWAN), los procesan en el borde y los envían a la nube. Vende una familia de productos con distintos procesadores, memoria, conectividad y software. Vamos a modelarla paso a paso.</span><span class="en">A company builds IoT gateways for factories: they collect data from field buses (Modbus, CAN, Zigbee, LoRaWAN), process it at the edge and send it to the cloud. It sells a family of products with different processors, memory, connectivity and software. Let us model it step by step.</span></p>
+<h3><span class="es">Paso 1: el esqueleto con abstractas</span><span class="en">Step 1: the skeleton with abstract features</span></h3>
+<p><span class="es">Empieza por las grandes áreas del dominio, que no tienen código propio: Hardware, Connectivity, Software y Security, todas abstractas y obligatorias. La nube es opcional (hay clientes que no quieren nube). Con solo eso, hay 2 configuraciones: con o sin Cloud.</span><span class="en">Start with the big areas of the domain, which have no code of their own: Hardware, Connectivity, Software and Security, all abstract and mandatory. The cloud is optional (some customers do not want a cloud). With just that, there are 2 configurations: with or without Cloud.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-title-es="Paso 1" data-title-en="Step 1">
+namespace IoTGateway
+
+features
+    Gateway {abstract}
+        mandatory
+            Hardware {abstract}
+            Connectivity {abstract}
+            Software {abstract}
+            Security {abstract}
+        optional
+            Cloud
+</script>
+<h3><span class="es">Paso 2: las decisiones, como grupos</span><span class="en">Step 2: the decisions, as groups</span></h3>
+<p><span class="es">Ahora cada área recibe sus decisiones. Pregúntate en cada una: ¿se elige exactamente una (<code>alternative</code>), al menos una (<code>or</code>) o cualquier subconjunto (<code>optional</code>)? Un procesador: exactamente uno. Enlaces de subida (Ethernet, celular, Wi-Fi): al menos uno, porque una pasarela sin uplink no sirve. Buses de campo: opcionales como bloque, pero si se piden, al menos uno. Celular: LTE o 5G, uno. Proveedores de nube: al menos uno si hay nube.</span><span class="en">Now each area gets its decisions. Ask yourself for each one: is exactly one chosen (<code>alternative</code>), at least one (<code>or</code>) or any subset (<code>optional</code>)? A processor: exactly one. Uplinks (Ethernet, cellular, Wi-Fi): at least one, because a gateway without an uplink is useless. Field buses: optional as a block, but if requested, at least one. Cellular: LTE or 5G, one. Cloud providers: at least one if there is a cloud.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="440" data-title-es="Paso 2: árbol completo, sin restricciones" data-title-en="Step 2: full tree, no constraints">
+namespace IoTGateway
+
+features
+    Gateway {abstract}
+        mandatory
+            Hardware {abstract}
+                mandatory
+                    SoC
+                        alternative
+                            CortexA53
+                            CortexA72
+                            X86
+                    Memory
+                        alternative
+                            RAM1GB
+                            RAM4GB
+            Connectivity {abstract}
+                mandatory
+                    Uplink
+                        or
+                            Ethernet
+                            Cellular
+                                alternative
+                                    LTE
+                                    NR5G
+                            WiFi
+                optional
+                    FieldBus
+                        or
+                            Modbus
+                            CANbus
+                            Zigbee
+                            LoRaWAN
+            Software {abstract}
+                mandatory
+                    OS
+                        alternative
+                            Yocto
+                            Ubuntu
+                optional
+                    Containers
+                    EdgeAnalytics
+                        optional
+                            MLInference
+            Security {abstract}
+                mandatory
+                    SecureBoot
+                optional
+                    TPM
+                    VPN
+        optional
+            Cloud
+                or
+                    AWS
+                    Azure
+</script>
+<h3><span class="es">Paso 3: las reglas, como restricciones cortas y comentadas</span><span class="en">Step 3: the rules, as short commented constraints</span></h3>
+<p><span class="es">Las reglas que cruzan ramas vienen de ingeniería, no del catálogo comercial. Escríbelas una a una, cortas, con un comentario que diga de dónde salen. Después pasa el análisis: ni vacío, ni muertas, ni falsas opcionales, ni redundantes.</span><span class="en">Rules crossing branches come from engineering, not from the sales catalogue. Write them one by one, short, with a comment saying where they come from. Then run the analysis: no void, no dead, no false-optional, no redundant constraints.</span></p>
+<pre class="code uvl">
+constraints
+    // compute: ML models need a big core and 4 GB (perf. tests, ticket HW-112)
+    MLInference =&gt; (CortexA72 | X86) &amp; RAM4GB
+    Containers =&gt; RAM4GB
+    Ubuntu =&gt; RAM4GB
+    // the x86 board only has an Ubuntu BSP
+    X86 =&gt; Ubuntu
+    // the 5G modem is not certified with the A53 board
+    NR5G =&gt; !CortexA53
+    // security
+    VPN =&gt; Cloud
+    Cloud =&gt; TPM
+    // Zigbee and LoRaWAN share the same radio slot
+    Zigbee =&gt; !LoRaWAN
+</pre>
+<h3><span class="es">Paso 4: el modelo final, documentado</span><span class="en">Step 4: the final model, documented</span></h3>
+<p><span class="es">Añadimos atributos de documentación y de coste (que en el futuro permitirían restricciones aritméticas como un presupuesto máximo). Explora el resultado: activa los porcentajes, mira qué es core, configura una pasarela para un cliente que quiere 5G y ML en el borde y observa lo que queda forzado.</span><span class="en">We add documentation and cost attributes (which in the future would allow arithmetic constraints such as a maximum budget). Explore the result: look at the percentages, see what is core, configure a gateway for a customer who wants 5G and edge ML and watch what becomes forced.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,logic" data-pct data-height="440" data-title-es="IoTGateway.uvl — versión final" data-title-en="IoTGateway.uvl — final version">
+namespace IoTGateway
+
+features
+    Gateway {abstract, doc 'Industrial IoT gateway family'}
+        mandatory
+            Hardware {abstract}
+                mandatory
+                    SoC {doc 'Main processor board'}
+                        alternative
+                            CortexA53 {price 35}
+                            CortexA72 {price 60}
+                            X86 {price 140}
+                    Memory
+                        alternative
+                            RAM1GB {price 8}
+                            RAM4GB {price 25}
+            Connectivity {abstract}
+                mandatory
+                    Uplink {doc 'At least one WAN link'}
+                        or
+                            Ethernet {price 4}
+                            Cellular
+                                alternative
+                                    LTE {price 30}
+                                    NR5G {price 75}
+                            WiFi {price 6}
+                optional
+                    FieldBus {doc 'Factory-side buses'}
+                        or
+                            Modbus {price 5}
+                            CANbus {price 7}
+                            Zigbee {price 9}
+                            LoRaWAN {price 18}
+            Software {abstract}
+                mandatory
+                    OS
+                        alternative
+                            Yocto {owner 'platform-team'}
+                            Ubuntu {owner 'platform-team'}
+                optional
+                    Containers {doc 'Docker-compatible runtime'}
+                    EdgeAnalytics {owner 'data-team'}
+                        optional
+                            MLInference {doc 'On-device inference', since '3.0'}
+            Security {abstract}
+                mandatory
+                    SecureBoot
+                optional
+                    TPM {price 6}
+                    VPN
+        optional
+            Cloud
+                or
+                    AWS
+                    Azure
+
+constraints
+    MLInference => (CortexA72 | X86) & RAM4GB
+    Containers => RAM4GB
+    Ubuntu => RAM4GB
+    X86 => Ubuntu
+    NR5G => !CortexA53
+    VPN => Cloud
+    Cloud => TPM
+    Zigbee => !LoRaWAN
+</script>
+<p><span class="es">35 features, 8 restricciones y 27.840 configuraciones. Ninguna muerta, ninguna falsa opcional, y las únicas features core son la raíz, las abstractas obligatorias, los puntos de decisión obligatorios (SoC, Memory, Uplink, OS) y SecureBoot, que es core por diseño. Prueba a seleccionar <b>NR5G</b> y <b>MLInference</b>: CortexA53 y RAM1GB quedan prohibidas, RAM4GB forzada. Cada una de esas consecuencias se puede rastrear hasta una regla comentada.</span><span class="en">35 features, 8 constraints and 27,840 configurations. No dead features, no false-optional ones, and the only core features are the root, the mandatory abstract features, the mandatory decision points (SoC, Memory, Uplink, OS) and SecureBoot, which is core by design. Try selecting <b>NR5G</b> and <b>MLInference</b>: CortexA53 and RAM1GB become forbidden, RAM4GB forced. Each of those consequences can be traced back to a commented rule.</span></p>
+<div class="pro"><p><span class="es">Siguiente evolución natural: dividirlo en submodelos (<code>Connectivity.uvl</code> lo mantiene el equipo de radio; <code>Software.uvl</code>, el de plataforma) y añadir un presupuesto con <code>sum(price) &lt; 250</code> usando el nivel aritmético. Y, por supuesto, meterlo en el pipeline de CI de la lección 09.</span><span class="en">The natural next evolution: split it into submodels (<code>Connectivity.uvl</code> maintained by the radio team; <code>Software.uvl</code> by the platform team) and add a budget with <code>sum(price) &lt; 250</code> using the arithmetic level. And, of course, put it into the CI pipeline from lesson 09.</span></p></div>
+
+<h2 id="checklist"><span class="es">Checklist de revisión de un modelo</span><span class="en">Model review checklist</span></h2>
+<ul class="checklist">
+<li><span class="es">☐ El modelo no es vacío y no tiene features muertas (en CI, como error).</span><span class="en">☐ The model is not void and has no dead features (in CI, as an error).</span></li>
+<li><span class="es">☐ No hay falsas opcionales; si una feature es siempre necesaria, es <code>mandatory</code>.</span><span class="en">☐ There are no false-optional features; if a feature is always needed, it is <code>mandatory</code>.</span></li>
+<li><span class="es">☐ No hay restricciones redundantes, o las que hay están comentadas como intencionadas.</span><span class="en">☐ There are no redundant constraints, or those present are commented as intentional.</span></li>
+<li><span class="es">☐ Cada grupo <code>or</code> admite de verdad varias opciones a la vez; cada <code>alternative</code> es de verdad excluyente.</span><span class="en">☐ Every <code>or</code> group really allows several options at once; every <code>alternative</code> is really exclusive.</span></li>
+<li><span class="es">☐ No hay grupos de un solo hijo.</span><span class="en">☐ There are no single-child groups.</span></li>
+<li><span class="es">☐ No hay restricciones entre hermanas que deberían ser un grupo, ni restricciones hijo ⇒ padre que deberían ser jerarquía.</span><span class="en">☐ There are no constraints between siblings that should be a group, nor child ⇒ parent constraints that should be hierarchy.</span></li>
+<li><span class="es">☐ Los conjuntos atómicos no explicados por el árbol son intencionados (y entonces, ¿por qué no son una sola feature?).</span><span class="en">☐ Atomic sets not explained by the tree are intentional (and then, why are they not a single feature?).</span></li>
+<li><span class="es">☐ Nombres positivos, únicos, de dominio y con un único estilo; sin comillas si se puede evitar.</span><span class="en">☐ Names are positive, unique, domain-level and in a single style; no quotes if avoidable.</span></li>
+<li><span class="es">☐ Cada feature tiene un artefacto, test o regla que depende de ella; si no, ¿es un atributo o un parámetro?</span><span class="en">☐ Every feature has an artefact, test or rule depending on it; if not, is it an attribute or a parameter?</span></li>
+<li><span class="es">☐ Restricciones cortas, agrupadas y comentadas con su origen.</span><span class="en">☐ Constraints are short, grouped and commented with their origin.</span></li>
+<li><span class="es">☐ El PR declara el impacto: Δ configuraciones, features nuevas muertas/core, y si es refactor, generalización o especialización.</span><span class="en">☐ The PR states the impact: Δ configurations, newly dead/core features, and whether it is a refactoring, generalisation or specialisation.</span></li>
+</ul>
+
+<h2 id="practice"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Camera","Sensor","CMOS","CCD","Foveon","Flash","Stabilizer"],"count":12,"groups":{"Sensor":"alternative"},"maxConstraints":0}'>
+<h4><span class="es">Refactoriza sin cambiar el significado</span><span class="en">Refactor without changing the meaning</span></h4>
+<p><span class="es">Este modelo tiene un <code>or</code> que debía ser <code>alternative</code> y dos restricciones redundantes. Déjalo <b>sin ninguna restricción</b> conservando exactamente las mismas <b>12</b> configuraciones.</span><span class="en">This model has an <code>or</code> that should be <code>alternative</code> and two redundant constraints. Leave it with <b>no constraints at all</b> while keeping exactly the same <b>12</b> configurations.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all">
+features
+    Camera
+        mandatory
+            Sensor
+                or
+                    CMOS
+                    CCD
+                    Foveon
+        optional
+            Flash
+            Stabilizer
+constraints
+    CMOS => !CCD
+    CMOS => !Foveon
+    CCD => !Foveon
+    Flash => Camera
+    Stabilizer => Sensor
+</script>
+<p class="hint"><span class="es">Las tres exclusiones mutuas convierten el <code>or</code> en un <code>alternative</code>. <code>Flash =&gt; Camera</code> dice “hijo ⇒ raíz” y <code>Stabilizer =&gt; Sensor</code> apunta a una feature core: ambas sobran.</span><span class="en">The three mutual exclusions turn the <code>or</code> into an <code>alternative</code>. <code>Flash =&gt; Camera</code> says “child ⇒ root” and <code>Stabilizer =&gt; Sensor</code> points to a core feature: both are superfluous.</span></p>
+<script type="text/plain" class="solution">
+features
+    Camera
+        mandatory
+            Sensor
+                alternative
+                    CMOS
+                    CCD
+                    Foveon
+        optional
+            Flash
+            Stabilizer
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Home","Hub","Zigbee","Matter","Cameras","CloudBackup","LocalStorage"],"noDead":true,"implies":[["Cameras","LocalStorage"],["LocalStorage","Zigbee"],["CloudBackup","Matter"]],"count":5}'>
+<h4><span class="es">Encuentra y arregla la feature muerta</span><span class="en">Find and fix the dead feature</span></h4>
+<p><span class="es">En la casa inteligente, <code>Cameras</code> está muerta. Las reglas de negocio reales son: las cámaras graban en almacenamiento local; el almacenamiento local solo funciona con el hub Zigbee; y la copia en la nube solo está disponible con Matter. Uno de los ingenieros escribió mal una regla. Arréglala (el modelo correcto tiene <b>5</b> configuraciones).</span><span class="en">In the smart home, <code>Cameras</code> is dead. The real business rules are: cameras record to local storage; local storage only works with the Zigbee hub; and cloud backup is only available with Matter. One of the engineers wrote a rule wrong. Fix it (the correct model has <b>5</b> configurations).</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all">
+features
+    Home
+        mandatory
+            Hub
+                alternative
+                    Zigbee
+                    Matter
+        optional
+            Cameras
+            CloudBackup
+            LocalStorage
+constraints
+    Cameras => LocalStorage
+    LocalStorage => Zigbee
+    Cameras => Matter
+</script>
+<p class="hint"><span class="es">Compara cada restricción con las tres reglas del enunciado. ¿Cuál no corresponde a ninguna? ¿Y qué regla del enunciado falta?</span><span class="en">Compare each constraint with the three rules in the statement. Which one matches none? And which rule from the statement is missing?</span></p>
+<script type="text/plain" class="solution">
+features
+    Home
+        mandatory
+            Hub
+                alternative
+                    Zigbee
+                    Matter
+        optional
+            Cameras
+            CloudBackup
+            LocalStorage
+constraints
+    Cameras => LocalStorage
+    LocalStorage => Zigbee
+    CloudBackup => Matter
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Phone","Screen","Small","Large","Battery","Camera","Lens"],"groups":{"Screen":"alternative"},"noDead":true,"notVoid":true,"maxConstraints":1}'>
+<h4><span class="es">Limpia el móvil del linter</span><span class="en">Clean up the linter's phone</span></h4>
+<p><span class="es">Toma el móvil con smells de la sección del linter y límpialo: pantalla <code>alternative</code>, <code>Battery</code> sin grupo de un solo hijo, nada de nombres negativos ni entre comillas, sin ciclos ni redundancias, sin features muertas y como mucho <b>una</b> restricción. Las features <code>Phone</code>, <code>Screen</code>, <code>Small</code>, <code>Large</code>, <code>Battery</code>, <code>Camera</code> y <code>Lens</code> deben seguir existiendo. Pega tu resultado también en el laboratorio del linter: debería quedar sin errores ni avisos.</span><span class="en">Take the smelly phone from the linter section and clean it up: an <code>alternative</code> screen, <code>Battery</code> without a single-child group, no negative or quoted names, no cycles or redundancy, no dead features and at most <b>one</b> constraint. The features <code>Phone</code>, <code>Screen</code>, <code>Small</code>, <code>Large</code>, <code>Battery</code>, <code>Camera</code> and <code>Lens</code> must still exist. Paste your result into the linter lab too: it should come out with no errors or warnings.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis">
+features
+    Phone
+        mandatory
+            Screen
+                or
+                    Small
+                    Large
+            Battery
+                alternative
+                    Standard
+        optional
+            Camera
+                mandatory
+                    Lens
+            NoHeadphoneJack
+            "Fast Charging"
+            Wireless
+constraints
+    Small => !Large
+    Camera => Phone
+    Wireless => "Fast Charging"
+    "Fast Charging" => Wireless
+    NoHeadphoneJack => Camera
+    Camera => !NoHeadphoneJack
+</script>
+<p class="hint"><span class="es">“Fast Charging” y Wireless son siempre la misma decisión: fusiónalas en <code>WirelessCharging</code>. <code>NoHeadphoneJack</code> pasa a ser <code>HeadphoneJack</code> (en positivo). Las demás restricciones sobran una vez que el árbol es correcto.</span><span class="en">“Fast Charging” and Wireless are always the same decision: merge them into <code>WirelessCharging</code>. <code>NoHeadphoneJack</code> becomes <code>HeadphoneJack</code> (stated positively). The other constraints are superfluous once the tree is right.</span></p>
+<script type="text/plain" class="solution">
+features
+    Phone
+        mandatory
+            Screen
+                alternative
+                    Small
+                    Large
+            Battery
+        optional
+            Camera
+                mandatory
+                    Lens
+            HeadphoneJack
+            WirelessCharging
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Dos versiones de un modelo tienen ambas 10 configuraciones. ¿Puedes afirmar que la segunda es un refactor de la primera?</span><span class="en">Two versions of a model both have 10 configurations. Can you claim the second is a refactoring of the first?</span></p>
+<ol><li><span class="es">Sí, el conteo igual lo garantiza.</span><span class="en">Yes, the equal count guarantees it.</span></li><li><span class="es">Sí, si además tienen las mismas features.</span><span class="en">Yes, if they also have the same features.</span></li><li><span class="es">No: hay que comprobar que los conjuntos coinciden (por ejemplo, que cada configuración de una es válida en la otra).</span><span class="en">No: you must check that the sets coincide (for example, that every configuration of one is valid in the other).</span></li></ol>
+<p class="why"><span class="es">El experimento del comparador lo muestra: <code>Tracking =&gt; !Express</code> y <code>Tracking =&gt; !Pickup</code> dan ambos 10 configuraciones, pero distintas.</span><span class="en">The comparator experiment shows it: <code>Tracking =&gt; !Express</code> and <code>Tracking =&gt; !Pickup</code> both give 10 configurations, but different ones.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Cuál de estas NO es una buena razón para usar una feature abstracta?</span><span class="en">Which of these is NOT a good reason to use an abstract feature?</span></p>
+<ol><li><span class="es">Agrupar las features de un subsistema.</span><span class="en">Grouping the features of a subsystem.</span></li><li><span class="es">Dar un padre común a un grupo <code>alternative</code>.</span><span class="en">Giving an <code>alternative</code> group a common parent.</span></li><li><span class="es">Hacer que el árbol se lea como un índice del dominio.</span><span class="en">Making the tree read like a table of contents of the domain.</span></li><li><span class="es">Marcar una feature que tiene código pero que no quieres que aparezca en el build.</span><span class="en">Marking a feature that has code but that you do not want in the build.</span></li></ol>
+<p class="why"><span class="es">Abstracta significa “sin artefacto asociado”. Si tiene código, es concreta; si no la quieres en ningún producto, el problema es otro.</span><span class="en">Abstract means “no associated artefact”. If it has code, it is concrete; if you do not want it in any product, the problem lies elsewhere.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es"><code>A =&gt; B</code>, <code>B =&gt; C</code>, <code>C =&gt; A</code> entre tres features opcionales hermanas. ¿Qué consecuencia tiene?</span><span class="en"><code>A =&gt; B</code>, <code>B =&gt; C</code>, <code>C =&gt; A</code> among three optional sibling features. What is the consequence?</span></p>
+<ol><li><span class="es">Las tres quedan muertas.</span><span class="en">All three become dead.</span></li><li><span class="es">Forman un conjunto atómico: siempre las tres o ninguna.</span><span class="en">They form an atomic set: always all three or none.</span></li><li><span class="es">El modelo se vuelve vacío.</span><span class="en">The model becomes void.</span></li><li><span class="es">Ninguna; las implicaciones circulares se ignoran.</span><span class="en">None; circular implications are ignored.</span></li></ol>
+<p class="why"><span class="es">Cada una implica a las otras dos, así que son equivalentes. Si es intencionado, modélalo como una feature (un paquete) con hijos obligatorios.</span><span class="en">Each one implies the other two, so they are equivalent. If intended, model it as one feature (a bundle) with mandatory children.</span></p>
+</div>
+<div class="tip"><p><span class="es">Ya modelas como un profesional. Última parada: la <a href="11-counting.html">lección 11</a>, donde verás cómo se cuentan exactamente las 27.840 configuraciones de la pasarela… y las 10<sup>1534</sup> de una línea de automoción real.</span><span class="en">You now model like a professional. Last stop: <a href="11-counting.html">lesson 11</a>, where you will see how the gateway's 27,840 configurations are counted exactly… and the 10<sup>1534</sup> of a real automotive product line.</span></p></div>
+</main>
+</body>
+</html>

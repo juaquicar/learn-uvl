@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09 · Ecosystem and tooling — learnUVL</title>
+<meta name="description" content="The UVL ecosystem: flamapy, UVLHub, FeatureIDE, reference parsers, the VS Code extension, TraVarT, benchmarks and countless; plus models in git, CI pipelines and generating build flags from configurations.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.wbox { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 1.2em 0; }
+.wbox h4 { margin: 0 0 .5em; }
+.wrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: .5em 0; }
+.okc { color: var(--green); font-weight: 700; }
+.koc { color: var(--red); font-weight: 700; }
+.choice { display: flex; gap: 6px; flex-wrap: wrap; }
+.choice button { background: var(--bg3); border: 1px solid var(--line); color: var(--fg); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: 600 .85rem var(--sans); }
+.choice button.on { border-color: var(--acc2); color: var(--acc2); }
+.reco { border-left: 3px solid var(--acc2); background: var(--bg); padding: 10px 14px; border-radius: 8px; margin-top: .8em; }
+.reco h5 { margin: 0 0 .3em; font-size: 1rem; }
+.fchips { display: flex; gap: 6px; flex-wrap: wrap; margin: .5em 0; }
+.fchips span { font: .82rem var(--mono); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; user-select: none; }
+.fchips span.on { background: color-mix(in srgb, var(--acc2) 25%, transparent); border-color: var(--acc2); }
+pre.outp { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: .82rem/1.5 var(--mono); max-height: 340px; overflow: auto; white-space: pre; }
+.wbox input[type=text], .wbox select { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: .85rem var(--mono); }
+</style>
+</head>
+<body data-page="lesson" data-lesson="09-tooling">
+<main>
+<div class="kicker">Lección 09 · Lesson 09</div>
+<h1><span class="es">Ecosistema y herramientas</span><span class="en">Ecosystem and tooling</span></h1>
+<p class="lead"><span class="es">UVL no es solo una sintaxis: es el punto de encuentro de un ecosistema de herramientas académicas e industriales. En esta lección recorres ese ecosistema y, sobre todo, aprendes a tratar un modelo como lo que es en un proyecto real: código fuente, con revisión, integración continua y artefactos generados.</span><span class="en">UVL is not just a syntax: it is the meeting point of an ecosystem of academic and industrial tools. In this lesson you tour that ecosystem and, above all, learn to treat a model as what it is in a real project: source code, with reviews, continuous integration and generated artefacts.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Qué hace cada pieza del ecosistema: flamapy, UVLHub, FeatureIDE, los parsers de referencia, la extensión de VS Code, TraVarT, los benchmarks y countless.</span><span class="en">What each piece of the ecosystem does: flamapy, UVLHub, FeatureIDE, the reference parsers, the VS Code extension, TraVarT, the benchmarks and countless.</span></li>
+<li><span class="es">Cómo analizar un modelo desde Python y cómo montar un pipeline de CI que rechace modelos vacíos o con features muertas.</span><span class="en">How to analyse a model from Python and how to set up a CI pipeline that rejects void models or models with dead features.</span></li>
+<li><span class="es">Cómo revisar el diff de un <code>.uvl</code> midiendo su impacto.</span><span class="en">How to review a <code>.uvl</code> diff by measuring its impact.</span></li>
+<li><span class="es">Cómo convertir una configuración en artefactos de build: JSON, cabeceras C, ficheros tipo Kconfig, flags de CMake.</span><span class="en">How to turn a configuration into build artefacts: JSON, C headers, Kconfig-like files, CMake flags.</span></li>
+<li><span class="es">La idea de traducir Kconfig a UVL y sus trampas.</span><span class="en">The idea of translating Kconfig into UVL and its pitfalls.</span></li>
+</ul></div>
+
+<div class="warn"><p><span class="es">Las herramientas evolucionan más deprisa que este curso. Los nombres de paquetes y repositorios de esta página son estables, pero los fragmentos de código con APIs concretas son <b>orientativos</b>: antes de copiarlos en producción, compruébalos en la documentación oficial enlazada en cada sección.</span><span class="en">Tools evolve faster than this course. The package and repository names on this page are stable, but code snippets with concrete APIs are <b>indicative</b>: before copying them into production, check them against the official documentation linked in each section.</span></p></div>
+
+<h2 id="map"><span class="es">El mapa del ecosistema</span><span class="en">The ecosystem map</span></h2>
+<table>
+<tr><th><span class="es">Herramienta</span><span class="en">Tool</span></th><th><span class="es">Para qué sirve</span><span class="en">What it is for</span></th><th><span class="es">Forma</span><span class="en">Form</span></th></tr>
+<tr><td><b>flamapy</b></td><td><span class="es">Análisis automatizado programable: conteo, core, muertas, muestreo, transformaciones.</span><span class="en">Programmable automated analysis: counting, core, dead, sampling, transformations.</span></td><td><span class="es">Librería Python + CLI</span><span class="en">Python library + CLI</span></td></tr>
+<tr><td><b>UVLHub</b></td><td><span class="es">Repositorio abierto de datasets de modelos UVL, con DOI.</span><span class="en">Open repository of UVL model datasets, with DOIs.</span></td><td><span class="es">Web (uvlhub.io)</span><span class="en">Web (uvlhub.io)</span></td></tr>
+<tr><td><b>FeatureIDE</b></td><td><span class="es">Entorno gráfico completo para líneas de producto; importa y exporta UVL.</span><span class="en">Full graphical environment for product lines; imports and exports UVL.</span></td><td><span class="es">Plugin de Eclipse + librería Java</span><span class="en">Eclipse plugin + Java library</span></td></tr>
+<tr><td><b><span class="es">Parsers de referencia</span><span class="en">Reference parsers</span></b></td><td><span class="es">Gramática ANTLR oficial; parsers Java y Python para construir tus propias herramientas.</span><span class="en">Official ANTLR grammar; Java and Python parsers to build your own tools.</span></td><td><span class="es">Librerías</span><span class="en">Libraries</span></td></tr>
+<tr><td><b><span class="es">Extensión VS Code (UVLS)</span><span class="en">VS Code extension (UVLS)</span></b></td><td><span class="es">Resaltado, diagnósticos, autocompletado y grafo del modelo mientras escribes.</span><span class="en">Highlighting, diagnostics, completion and a model graph while you type.</span></td><td><span class="es">Language server</span><span class="en">Language server</span></td></tr>
+<tr><td><b>TraVarT</b></td><td><span class="es">Transformaciones entre lenguajes de variabilidad.</span><span class="en">Transformations between variability languages.</span></td><td><span class="es">Librería Java</span><span class="en">Java library</span></td></tr>
+<tr><td><b><span class="es">Benchmarks</span><span class="en">Benchmarks</span></b></td><td><span class="es">Colecciones de modelos reales (SoftVarE feature-model-benchmark…) para evaluar herramientas.</span><span class="en">Collections of real models (SoftVarE feature-model-benchmark…) to evaluate tools.</span></td><td><span class="es">Repositorios</span><span class="en">Repositories</span></td></tr>
+<tr><td><b>countless</b></td><td><span class="es">Conteo exacto de configuraciones (d-DNNF) en el navegador, también para modelos enormes.</span><span class="en">Exact configuration counting (d-DNNF) in the browser, even for huge models.</span></td><td><span class="es">Rust + WebAssembly, app web</span><span class="en">Rust + WebAssembly, web app</span></td></tr>
+</table>
+<p><span class="es">A lo largo de la lección usaremos como hilo conductor el modelo del firmware de un dispositivo IoT. Ábrelo y mira su análisis: es lo mismo que obtendrás con cualquiera de las herramientas de esta página.</span><span class="en">Throughout the lesson we use the firmware model of an IoT device as a running example. Open it and look at its analysis: it is the same thing you will get from any of the tools on this page.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,cnf" data-title-es="firmware.uvl — el modelo que analizaremos con distintas herramientas" data-title-en="firmware.uvl — the model we will analyse with different tools">
+namespace Firmware
+
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+
+constraints
+    OTA => WiFi & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+</script>
+
+<h2 id="flamapy"><span class="es">flamapy: análisis desde Python</span><span class="en">flamapy: analysis from Python</span></h2>
+<p><span class="es"><b>flamapy</b> es el framework de análisis automatizado de la Universidad de Sevilla (grupo DiversoLab), heredero de FaMa, la herramienta clásica de los mismos autores del catálogo de operaciones que viste en la lección 08. Está organizado en <i>plugins</i>: un metamodelo de feature models (con lector y escritor de UVL), y back-ends de razonamiento basados en SAT (PySAT) y en BDD, entre otros. Se instala con pip:</span><span class="en"><b>flamapy</b> is the automated analysis framework from the University of Seville (DiversoLab group), successor of FaMa, the classic tool by the same authors as the catalogue of operations you saw in lesson 08. It is organised in <i>plugins</i>: a feature-model metamodel (with a UVL reader and writer), and reasoning back-ends based on SAT (PySAT) and BDDs, among others. Install it with pip:</span></p>
+<pre class="code">
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install flamapy
+</pre>
+<p><span class="es">La forma más sencilla de usarlo es su fachada de alto nivel, <code>FLAMAFeatureModel</code>, que carga un fichero UVL y expone las operaciones como métodos. Por ejemplo (API orientativa; consulta <a href="https://flamapy.github.io/">flamapy.github.io</a> para la lista exacta de operaciones y parámetros de tu versión):</span><span class="en">The easiest way to use it is its high-level facade, <code>FLAMAFeatureModel</code>, which loads a UVL file and exposes the operations as methods. For example (indicative API; see <a href="https://flamapy.github.io/">flamapy.github.io</a> for the exact list of operations and parameters in your version):</span></p>
+<pre class="code">
+from flamapy.interfaces.python.flamapy_feature_model import FLAMAFeatureModel
+
+fm = FLAMAFeatureModel("firmware.uvl")
+
+print("satisfiable:", fm.satisfiable())                 # not void?
+print("configurations:", fm.configurations_number())    # #SAT
+print("core:", fm.core_features())
+print("dead:", fm.dead_features())
+# other operations exist too, e.g. false-optional features, atomic sets,
+# commonality or sampling: check the docs for their exact names
+</pre>
+<p><span class="es">Para <code>firmware.uvl</code> deberías obtener lo mismo que el laboratorio de arriba: satisfacible, 102 configuraciones, core = {Firmware, Board, Logging} y ninguna feature muerta. Que dos herramientas independientes coincidan es una buena prueba de que ambas entienden igual la semántica.</span><span class="en">For <code>firmware.uvl</code> you should get the same as the lab above: satisfiable, 102 configurations, core = {Firmware, Board, Logging} and no dead features. Two independent tools agreeing is a good test that both understand the semantics the same way.</span></p>
+<p><span class="es">flamapy también ofrece una interfaz de línea de comandos, útil en scripts de shell. Los nombres de los subcomandos siguen a los de las operaciones; lista los disponibles con la ayuda:</span><span class="en">flamapy also offers a command-line interface, handy in shell scripts. Subcommand names follow the operation names; list the available ones with the help:</span></p>
+<pre class="code">
+flamapy --help
+# for example (check the exact name in --help):
+flamapy configurations_number firmware.uvl
+</pre>
+<div class="note"><p><span class="es">Por debajo, flamapy hace lo que aprendiste en la lección 07: transforma el metamodelo a CNF (o a un BDD) y llama al solver. Para modelos medianos, el back-end SAT responde a core/muertas en milisegundos; para <em>contar</em> modelos muy grandes, un compilador d-DNNF como el de countless es mucho más eficaz que enumerar.</span><span class="en">Under the hood, flamapy does what you learned in lesson 07: it transforms the metamodel into CNF (or a BDD) and calls the solver. For medium-sized models, the SAT back-end answers core/dead questions in milliseconds; for <em>counting</em> very large models, a d-DNNF compiler such as countless's is far more effective than enumeration.</span></p></div>
+
+<h2 id="parsers"><span class="es">Los parsers de referencia</span><span class="en">The reference parsers</span></h2>
+<p><span class="es">La organización <a href="https://github.com/Universal-Variability-Language">Universal-Variability-Language</a> en GitHub mantiene la gramática oficial (ANTLR) y los parsers de referencia:</span><span class="en">The <a href="https://github.com/Universal-Variability-Language">Universal-Variability-Language</a> organisation on GitHub maintains the official grammar (ANTLR) and the reference parsers:</span></p>
+<ul>
+<li><span class="es"><b>Java</b>: <code>uvl-parser</code> (la gramática y el parser generado) y <code>java-fm-metamodel</code> (un metamodelo de feature models en Java con lectura/escritura de UVL, usado por FeatureIDE y otras herramientas). Se distribuyen como artefactos Maven; consulta los README para las coordenadas exactas.</span><span class="en"><b>Java</b>: <code>uvl-parser</code> (the grammar and the generated parser) and <code>java-fm-metamodel</code> (a Java feature-model metamodel with UVL reading/writing, used by FeatureIDE and other tools). They are distributed as Maven artefacts; see the READMEs for the exact coordinates.</span></li>
+<li><span class="es"><b>Python</b>: <code>pip install uvlparser</code>, el parser ANTLR generado para Python, que es el que usa flamapy por debajo. Si solo necesitas analizar, usa flamapy; si quieres recorrer el árbol sintáctico para escribir tu propio generador o linter, usa el parser.</span><span class="en"><b>Python</b>: <code>pip install uvlparser</code>, the ANTLR-generated parser for Python, which flamapy uses under the hood. If you only need analysis, use flamapy; if you want to walk the syntax tree to write your own generator or linter, use the parser.</span></li>
+</ul>
+<div class="tip"><p><span class="es">Una buena prueba de conformidad para cualquier herramienta propia: parsea el modelo, vuélvelo a escribir y compara el número de configuraciones antes y después. El motor didáctico de este curso (<code>docs/assets/uvl.js</code>) es un parser independiente escrito para enseñar; ante cualquier duda sobre la gramática, la referencia es la gramática ANTLR oficial.</span><span class="en">A good conformance test for any tool of your own: parse the model, write it back and compare the number of configurations before and after. The teaching engine of this course (<code>docs/assets/uvl.js</code>) is an independent parser written for teaching; when in doubt about the grammar, the reference is the official ANTLR grammar.</span></p></div>
+
+<h2 id="vscode"><span class="es">La extensión de VS Code (UVLS)</span><span class="en">The VS Code extension (UVLS)</span></h2>
+<p><span class="es">Para escribir modelos a diario, lo más cómodo es la extensión de UVL para Visual Studio Code, basada en el <b>UVLS</b> (<i>UVL Language Server</i>). Al ser un language server, ofrece lo que esperas de un lenguaje de programación: resaltado de sintaxis, diagnósticos en vivo (errores de indentación, referencias a features que no existen, nombres duplicados), autocompletado de nombres de features en las restricciones, navegación a la definición y una vista de grafo del modelo. Búscala como “UVL” en el marketplace de extensiones; el código está en la organización de GitHub de UVL.</span><span class="en">For writing models day to day, the most convenient option is the UVL extension for Visual Studio Code, based on <b>UVLS</b> (the <i>UVL Language Server</i>). Being a language server, it offers what you expect from a programming language: syntax highlighting, live diagnostics (indentation errors, references to non-existent features, duplicate names), completion of feature names in constraints, go-to-definition and a graph view of the model. Look for “UVL” in the extensions marketplace; the code lives in the UVL GitHub organisation.</span></p>
+<div class="note"><p><span class="es">Como el protocolo LSP es estándar, el mismo servidor puede usarse desde otros editores que hablen LSP (Neovim, Emacs, etc.), con más o menos configuración manual.</span><span class="en">Since LSP is a standard protocol, the same server can be used from other editors that speak LSP (Neovim, Emacs, etc.), with more or less manual configuration.</span></p></div>
+
+<h2 id="featureide"><span class="es">FeatureIDE</span><span class="en">FeatureIDE</span></h2>
+<p><span class="es"><b>FeatureIDE</b> es el entorno más completo y veterano para desarrollo orientado a features: editor gráfico de diagramas, configurador, análisis (anomalías, explicaciones), muestreo t-wise (por ejemplo, YASA o ICPL), estadísticas y soporte de implementación (preprocesadores, FeatureHouse, programación orientada a features). Funciona como plugin de Eclipse y su núcleo también se usa como librería Java. Las versiones recientes leen y escriben UVL, así que puedes diseñar un modelo de forma gráfica en FeatureIDE, exportarlo a <code>.uvl</code> y versionarlo en git, o al revés.</span><span class="en"><b>FeatureIDE</b> is the most complete and long-standing environment for feature-oriented development: graphical diagram editor, configurator, analysis (anomalies, explanations), t-wise sampling (for example YASA or ICPL), statistics and implementation support (preprocessors, FeatureHouse, feature-oriented programming). It runs as an Eclipse plugin and its core is also used as a Java library. Recent versions read and write UVL, so you can design a model graphically in FeatureIDE, export it to <code>.uvl</code> and version it in git, or the other way round.</span></p>
+<div class="warn"><p><span class="es">Cada herramienta soporta un subconjunto distinto de los niveles de UVL (lección 06). Un modelo con aritmética o tipos puede no importarse completo en una herramienta que solo soporta el nivel booleano. Declara los niveles con <code>include</code> y comprueba qué hace cada herramienta con lo que no entiende: ¿error, aviso o silencio?</span><span class="en">Each tool supports a different subset of the UVL levels (lesson 06). A model with arithmetic or types may not import fully into a tool that only supports the Boolean level. Declare levels with <code>include</code> and check what each tool does with what it does not understand: error, warning or silence?</span></p></div>
+
+<h2 id="uvlhub"><span class="es">UVLHub: datasets con DOI</span><span class="en">UVLHub: datasets with DOIs</span></h2>
+<p><span class="es"><a href="https://www.uvlhub.io">UVLHub</a> es un repositorio abierto de modelos UVL pensado para la ciencia abierta: los modelos se publican en <em>datasets</em> con metadatos (autores, descripción, publicación asociada), y cada dataset se deposita en <b>Zenodo</b> y recibe un <b>DOI</b>, de modo que se puede citar en un artículo y su contenido queda congelado. Al subir un modelo, la plataforma lo valida (sintaxis y análisis con flamapy) y permite explorarlo, descargarlo en distintos formatos y ver estadísticas.</span><span class="en"><a href="https://www.uvlhub.io">UVLHub</a> is an open repository of UVL models designed for open science: models are published in <em>datasets</em> with metadata (authors, description, related publication), and each dataset is deposited on <b>Zenodo</b> and gets a <b>DOI</b>, so it can be cited in a paper and its content is frozen. When you upload a model, the platform validates it (syntax and analysis with flamapy) and lets you explore it, download it in different formats and see statistics.</span></p>
+<ul>
+<li><span class="es"><b>Para investigar</b>: es la forma recomendable de publicar los modelos de un artículo, para que otros reproduzcan los resultados.</span><span class="en"><b>For research</b>: it is the recommended way to publish a paper's models, so others can reproduce the results.</span></li>
+<li><span class="es"><b>Para aprender</b>: encontrarás modelos reales de muchos dominios con los que practicar lo que has visto en este curso.</span><span class="en"><b>For learning</b>: you will find real models from many domains to practise what you have seen in this course.</span></li>
+<li><span class="es"><b>Para la industria</b>: el código de UVLHub es abierto, y su arquitectura sirve de referencia para montar un catálogo interno de modelos.</span><span class="en"><b>For industry</b>: UVLHub's code is open, and its architecture is a reference for setting up an internal model catalogue.</span></li>
+</ul>
+
+<h2 id="travart"><span class="es">TraVarT y la conversión entre lenguajes</span><span class="en">TraVarT and conversion between languages</span></h2>
+<p><span class="es">Antes de UVL cada herramienta tenía su formato, y muchos sistemas industriales siguen usando el suyo: Kconfig (Linux, Zephyr, BusyBox), modelos de decisión (DOPLER), OVM, PPU… <b>TraVarT</b> (Johannes Kepler University Linz) es un framework de transformaciones entre lenguajes de variabilidad, con UVL como uno de los formatos centrales, y estudia también qué información se pierde en cada viaje de ida y vuelta. FeatureIDE y flamapy también incluyen conversores (por ejemplo, entre UVL, el XML de FeatureIDE y DIMACS).</span><span class="en">Before UVL every tool had its own format, and many industrial systems still use theirs: Kconfig (Linux, Zephyr, BusyBox), decision models (DOPLER), OVM, PPU… <b>TraVarT</b> (Johannes Kepler University Linz) is a framework for transformations between variability languages, with UVL as one of the central formats, and it also studies which information is lost in each round trip. FeatureIDE and flamapy also include converters (for example between UVL, FeatureIDE XML and DIMACS).</span></p>
+<h3><span class="es">Idea: de Kconfig a UVL</span><span class="en">Idea: from Kconfig to UVL</span></h3>
+<p><span class="es">Kconfig es el lenguaje de configuración de Linux y de muchos proyectos embebidos. Su núcleo booleano se parece mucho a un feature model:</span><span class="en">Kconfig is the configuration language of Linux and many embedded projects. Its Boolean core closely resembles a feature model:</span></p>
+<div class="two">
+<pre class="code">
+config NET
+    bool "Networking support"
+
+config WIFI
+    bool "Wi-Fi"
+    depends on NET
+    select CRYPTO
+
+config BT
+    bool "Bluetooth"
+
+config BT_MESH
+    bool "Bluetooth mesh"
+    depends on BT &amp;&amp; NET
+
+config CRYPTO
+    bool "Crypto library"
+
+choice
+    prompt "Log level"
+config LOG_ERR
+    bool "Errors only"
+config LOG_DBG
+    bool "Debug"
+endchoice
+</pre>
+<pre class="code uvl">
+features
+    Kernel {abstract}
+        mandatory
+            LogLevel {abstract}
+                alternative
+                    LOG_ERR
+                    LOG_DBG
+        optional
+            NET
+                optional
+                    WIFI
+            BT
+                optional
+                    BT_MESH
+            CRYPTO
+constraints
+    BT_MESH =&gt; NET
+    WIFI =&gt; CRYPTO
+</pre>
+</div>
+<table>
+<tr><th>Kconfig</th><th>UVL</th></tr>
+<tr><td><code>config X</code> + <code>bool</code></td><td><span class="es">una feature</span><span class="en">a feature</span></td></tr>
+<tr><td><code>depends on P</code></td><td><span class="es">X hija de P (si es una jerarquía natural) o <code>X =&gt; P</code></span><span class="en">X as a child of P (if it is a natural hierarchy) or <code>X =&gt; P</code></span></td></tr>
+<tr><td><code>select Y</code></td><td><code>X =&gt; Y</code></td></tr>
+<tr><td><code>choice … endchoice</code> <span class="es">(bool, obligatoria)</span><span class="en">(bool, mandatory)</span></td><td><span class="es">grupo <code>alternative</code></span><span class="en"><code>alternative</code> group</span></td></tr>
+<tr><td><code>menu</code></td><td><span class="es">feature <code>{abstract}</code> para estructurar</span><span class="en"><code>{abstract}</code> feature for structure</span></td></tr>
+</table>
+<div class="warn"><p><span class="es">La traducción completa es un problema de investigación. Kconfig tiene opciones <code>tristate</code> (y/m/n), valores por defecto, visibilidad condicional, <code>select</code> que ignora las dependencias del seleccionado, opciones <code>int</code>/<code>string</code> y semántica definida por la implementación de sus herramientas. Extractores como kconfigreader o KClause, o herramientas de automatización como torte, existen precisamente para eso. Usa la tabla como intuición, no como especificación.</span><span class="en">Full translation is a research problem. Kconfig has <code>tristate</code> options (y/m/n), defaults, conditional visibility, <code>select</code> that ignores the selected option's dependencies, <code>int</code>/<code>string</code> options and semantics defined by the implementation of its tools. Extractors such as kconfigreader or KClause, or automation tools such as torte, exist precisely for that. Use the table as intuition, not as a specification.</span></p></div>
+
+<h2 id="bench"><span class="es">Benchmarks y countless</span><span class="en">Benchmarks and countless</span></h2>
+<p><span class="es">Para evaluar una herramienta (o un algoritmo de muestreo, o un contador) necesitas modelos reales de tamaños muy distintos. El <b>feature-model-benchmark</b> del grupo SoftVarE (Universidades de Ulm y Paderborn, entre otras; <a href="https://github.com/SoftVarE-Group/feature-model-benchmark">GitHub</a>) reúne modelos de sistemas reales —desde ejemplos pequeños hasta el kernel de Linux y líneas de automoción con decenas de miles de features— en formatos como UVL, el XML de FeatureIDE y DIMACS. UVLHub cubre otro ángulo: datasets citables de la comunidad.</span><span class="en">To evaluate a tool (or a sampling algorithm, or a counter) you need real models of very different sizes. The SoftVarE group's <b>feature-model-benchmark</b> (Universities of Ulm and Paderborn, among others; <a href="https://github.com/SoftVarE-Group/feature-model-benchmark">GitHub</a>) collects models from real systems —from small examples to the Linux kernel and automotive product lines with tens of thousands of features— in formats such as UVL, FeatureIDE XML and DIMACS. UVLHub covers another angle: citable community datasets.</span></p>
+<p><span class="es"><b><a href="https://github.com/juaquicar/countless">countless</a></b> es el destino final de este curso: un contador exacto de configuraciones escrito en Rust y compilado a WebAssembly, que compila la CNF del modelo a <b>d-DNNF</b> y cuenta en tiempo lineal sobre el circuito. Se usa directamente en el navegador (<a href="https://juaquicar.github.io/countless/app/">app</a>): arrastras un <code>.uvl</code> y obtienes el número exacto, aunque tenga cientos de cifras, sin subir el modelo a ningún servidor. La lección <a href="11-counting.html">11</a> explica cómo funciona.</span><span class="en"><b><a href="https://github.com/juaquicar/countless">countless</a></b> is the final destination of this course: an exact configuration counter written in Rust and compiled to WebAssembly, which compiles the model's CNF into <b>d-DNNF</b> and counts in linear time over the circuit. You use it directly in the browser (<a href="https://juaquicar.github.io/countless/app/">app</a>): drop a <code>.uvl</code> and get the exact number, even with hundreds of digits, without uploading the model to any server. Lesson <a href="11-counting.html">11</a> explains how it works.</span></p>
+
+<h2 id="which"><span class="es">¿Qué herramienta uso?</span><span class="en">Which tool should I use?</span></h2>
+<p><span class="es">Elige qué quieres hacer y el tamaño de tu modelo:</span><span class="en">Pick what you want to do and the size of your model:</span></p>
+<div class="wbox" id="pick">
+  <div class="wrow"><b><span class="es">Quiero…</span><span class="en">I want to…</span></b></div>
+  <div class="choice" data-o="goal"></div>
+  <div class="wrow"><b><span class="es">Tamaño del modelo:</span><span class="en">Model size:</span></b></div>
+  <div class="choice" data-o="size"></div>
+  <div data-o="out"></div>
+</div>
+<script>
+(function () {
+  const T = (es, en) => LearnUVL.t(es, en);
+  const goals = [
+    ['write', 'escribir y editar modelos', 'write and edit models'],
+    ['graph', 'modelar de forma gráfica', 'model graphically'],
+    ['analyse', 'analizar desde scripts / CI', 'analyse from scripts / CI'],
+    ['count', 'contar configuraciones exactamente', 'count configurations exactly'],
+    ['sample', 'generar una muestra para pruebas', 'generate a test sample'],
+    ['publish', 'publicar o encontrar modelos', 'publish or find models'],
+    ['convert', 'convertir desde otro formato', 'convert from another format'],
+    ['build', 'construir mi propia herramienta', 'build my own tool'],
+  ];
+  const sizes = [['small', '< 100 features', '< 100 features'], ['medium', '100 – 2.000', '100 – 2,000'], ['large', '> 2.000 (Linux, automoción)', '> 2,000 (Linux, automotive)']];
+  let goal = 'analyse', size = 'medium';
+  const R = {
+    write: () => [['VS Code + UVLS', T('Resaltado, diagnósticos y autocompletado mientras escribes; el fichero vive en git.', 'Highlighting, diagnostics and completion as you type; the file lives in git.')], ['learnUVL playground', T('Para probar ideas rápido con análisis en vivo.', 'To try ideas quickly with live analysis.')]],
+    graph: () => [['FeatureIDE', T('Editor gráfico de diagramas y configurador; exporta a UVL para versionar.', 'Graphical diagram editor and configurator; exports to UVL for versioning.')]],
+    analyse: () => [['flamapy', T('pip install flamapy; operaciones de análisis desde Python o su CLI. Ideal para CI.', 'pip install flamapy; analysis operations from Python or its CLI. Ideal for CI.')]].concat(size === 'large' ? [['countless', T('Para el conteo en modelos grandes, combínalo con un compilador d-DNNF.', 'For counting on big models, combine it with a d-DNNF compiler.')]] : []),
+    count: () => size === 'small' ? [['flamapy / learnUVL', T('Cualquier herramienta cuenta un modelo pequeño al instante.', 'Any tool counts a small model instantly.')]] : [['countless', T('Conteo exacto con d-DNNF en el navegador, también con decenas de miles de features.', 'Exact d-DNNF counting in the browser, even with tens of thousands of features.')]],
+    sample: () => [['FeatureIDE', T('Muestreo t-wise (YASA, ICPL…) para pruebas combinatorias.', 't-wise sampling (YASA, ICPL…) for combinatorial testing.')], [size === 'small' ? 'flamapy' : 'countless / d-DNNF', T('Para muestreo uniforme: basado en conteo.', 'For uniform sampling: counting-based.')]],
+    publish: () => [['UVLHub', T('Datasets con DOI en Zenodo, validación automática y búsqueda.', 'Datasets with DOIs on Zenodo, automatic validation and search.')], ['SoftVarE feature-model-benchmark', T('Modelos reales para evaluar herramientas.', 'Real models to evaluate tools.')]],
+    convert: () => [['TraVarT', T('Transformaciones entre lenguajes de variabilidad.', 'Transformations between variability languages.')], ['FeatureIDE / flamapy', T('Conversores entre UVL, XML de FeatureIDE, DIMACS…', 'Converters between UVL, FeatureIDE XML, DIMACS…')]],
+    build: () => [['uvl-parser / java-fm-metamodel', T('Si tu herramienta es Java.', 'If your tool is Java.')], ['uvlparser (pip)', T('Si tu herramienta es Python; o apóyate en flamapy.', 'If your tool is Python; or build on flamapy.')]],
+  };
+  const box = document.getElementById('pick');
+  function render() {
+    box.querySelector('[data-o=goal]').innerHTML = goals.map(([k, es, en]) => `<button data-k="${k}" class="${k === goal ? 'on' : ''}">${T(es, en)}</button>`).join('');
+    box.querySelector('[data-o=size]').innerHTML = sizes.map(([k, es, en]) => `<button data-k="${k}" class="${k === size ? 'on' : ''}">${T(es, en)}</button>`).join('');
+    box.querySelectorAll('[data-o=goal] button').forEach((b) => (b.onclick = () => { goal = b.dataset.k; render(); }));
+    box.querySelectorAll('[data-o=size] button').forEach((b) => (b.onclick = () => { size = b.dataset.k; render(); }));
+    box.querySelector('[data-o=out]').innerHTML = R[goal]().map(([n, d]) => `<div class="reco"><h5>→ ${n}</h5>${d}</div>`).join('') +
+      (size === 'large' && goal !== 'count' ? `<p style="color:var(--mute);font-size:.9rem">${T('Con modelos muy grandes, evita todo lo que enumere configuraciones y prefiere herramientas basadas en SAT incremental o d-DNNF.', 'With very large models, avoid anything that enumerates configurations and prefer tools based on incremental SAT or d-DNNF.')}</p>` : '');
+  }
+  document.addEventListener('langchange', render); render();
+})();
+</script>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Quieres publicar los modelos de tu artículo para que otros puedan citarlos y reproducir los resultados. ¿Qué usas?</span><span class="en">You want to publish your paper's models so that others can cite them and reproduce the results. What do you use?</span></p>
+<ol><li>TraVarT</li><li>UVLHub</li><li><span class="es">La extensión de VS Code</span><span class="en">The VS Code extension</span></li><li>countless</li></ol>
+<p class="why"><span class="es">UVLHub publica datasets con DOI a través de Zenodo y valida los modelos al subirlos.</span><span class="en">UVLHub publishes datasets with DOIs through Zenodo and validates models on upload.</span></p>
+</div>
+
+<h2 id="git"><span class="es">Modelos en git y revisión de diffs</span><span class="en">Models in git and reviewing diffs</span></h2>
+<p><span class="es">Un <code>.uvl</code> es texto plano basado en indentación: se versiona, se compara y se revisa como el resto del código. Algunas costumbres que ayudan mucho:</span><span class="en">A <code>.uvl</code> file is indentation-based plain text: it is versioned, diffed and reviewed like the rest of the code. A few habits help a lot:</span></p>
+<ul>
+<li><span class="es"><b>Una restricción por línea</b> y un orden estable (por ejemplo, agrupadas por subsistema con comentarios <code>//</code>): los diffs muestran exactamente qué regla cambió.</span><span class="en"><b>One constraint per line</b> and a stable order (for example, grouped by subsystem with <code>//</code> comments): diffs show exactly which rule changed.</span></li>
+<li><span class="es"><b>Indentación uniforme</b> (4 espacios, sin tabuladores mezclados): en UVL la indentación es semántica, un cambio de espacios cambia el árbol.</span><span class="en"><b>Uniform indentation</b> (4 spaces, no mixed tabs): in UVL indentation is semantic, a whitespace change changes the tree.</span></li>
+<li><span class="es"><b>Formateo canónico</b> antes de commitear (con un formateador o un hook de pre-commit), para que los diffs no se llenen de ruido.</span><span class="en"><b>Canonical formatting</b> before committing (with a formatter or a pre-commit hook), so diffs are not full of noise.</span></li>
+<li><span class="es"><b>El mensaje del PR dice el impacto</b>: “+1 restricción, configuraciones 102 → 48, ninguna feature muerta”.</span><span class="en"><b>The PR description states the impact</b>: “+1 constraint, configurations 102 → 48, no dead features”.</span></li>
+</ul>
+<p><span class="es">El problema de revisar modelos a ojo es que el efecto de una línea es <em>global</em>. Este PR parece inocente:</span><span class="en">The trouble with reviewing models by eye is that a line's effect is <em>global</em>. This PR looks harmless:</span></p>
+<pre class="code">
+--- a/firmware.uvl
++++ b/firmware.uvl
+@@ constraints
+     OTA =&gt; WiFi &amp; Crypto
+     WiFi =&gt; ESP32 | RP2040
+     BLE =&gt; ESP32
++    // LoRa radio module only fits the STM32 board
++    LoRa =&gt; STM32
++    // OTA updates are delivered over LoRa
++    OTA =&gt; LoRa
+</pre>
+<p><span class="es">Compara el antes y el después. El revisor que solo lee el diff no ve que <code>OTA</code> exige ahora Wi-Fi (ESP32 o RP2040) y LoRa (STM32) a la vez: OTA ha muerto, y con ella todo el código de actualización remota.</span><span class="en">Compare before and after. A reviewer who only reads the diff does not see that <code>OTA</code> now requires Wi-Fi (ESP32 or RP2040) and LoRa (STM32) at the same time: OTA is dead, and with it all the remote-update code.</span></p>
+<div class="two">
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="300" data-title-es="Antes (main)" data-title-en="Before (main)">
+namespace Firmware
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+constraints
+    OTA => WiFi & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+</script></div>
+<div><script type="text/uvl" data-lab data-tabs="analysis,diagram" data-height="300" data-title-es="Después (rama del PR)" data-title-en="After (PR branch)">
+namespace Firmware
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+constraints
+    OTA => WiFi & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+    LoRa => STM32
+    OTA => LoRa
+</script></div>
+</div>
+<div class="pro"><p><span class="es">La lección: <b>no revises modelos, revisa el análisis de los modelos</b>. Un bot que comente en cada PR “configuraciones: 102 → 48; nuevas features muertas: OTA” convierte un error invisible en uno evidente. Eso es lo que monta la siguiente sección.</span><span class="en">The lesson: <b>do not review models, review the analysis of the models</b>. A bot that comments on every PR “configurations: 102 → 48; new dead features: OTA” turns an invisible bug into an obvious one. That is what the next section sets up.</span></p></div>
+
+<h2 id="ci"><span class="es">Un pipeline de CI para modelos</span><span class="en">A CI pipeline for models</span></h2>
+<p><span class="es">La idea es sencilla: en cada push y cada pull request, un trabajo instala flamapy, analiza todos los <code>.uvl</code> del repositorio y falla si alguno es vacío o tiene features muertas (y, si quieres, avisa de falsas opcionales o de cambios bruscos en el número de configuraciones). Un workflow de GitHub Actions:</span><span class="en">The idea is simple: on every push and pull request, a job installs flamapy, analyses every <code>.uvl</code> in the repository and fails if any is void or has dead features (and, if you like, warns about false-optional features or sudden changes in the number of configurations). A GitHub Actions workflow:</span></p>
+<pre class="code">
+# .github/workflows/feature-models.yml
+name: feature-models
+on:
+  push:
+    paths: ['models/**.uvl']
+  pull_request:
+    paths: ['models/**.uvl']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install flamapy
+      - run: python tools/check_models.py models/*.uvl
+</pre>
+<p><span class="es">Y el script que hace el trabajo (API de flamapy orientativa, como antes). Las líneas <code>::error file=…::</code> son comandos de workflow de GitHub Actions: hacen que el error aparezca anotado en el fichero dentro del PR.</span><span class="en">And the script that does the work (indicative flamapy API, as before). The <code>::error file=…::</code> lines are GitHub Actions workflow commands: they make the error show up annotated on the file in the PR.</span></p>
+<pre class="code">
+# tools/check_models.py — fail the build on void models or dead features
+import sys
+from flamapy.interfaces.python.flamapy_feature_model import FLAMAFeatureModel
+
+failed = False
+for path in sys.argv[1:]:
+    fm = FLAMAFeatureModel(path)
+    if not fm.satisfiable():
+        print(f"::error file={path}::void model: no valid configuration")
+        failed = True
+        continue
+    dead = fm.dead_features()
+    if dead:
+        print(f"::error file={path}::dead features: {dead}")
+        failed = True
+    print(f"{path}: {fm.configurations_number()} configurations, "
+          f"{len(fm.core_features())} core features")
+
+sys.exit(1 if failed else 0)
+</pre>
+<p><span class="es">Para el comentario de “impacto” en el PR, analiza también la versión de la rama base y compara. Por ejemplo, en un paso de shell:</span><span class="en">For the “impact” comment on the PR, also analyse the base-branch version and compare. For example, in a shell step:</span></p>
+<pre class="code">
+git fetch origin "$GITHUB_BASE_REF" --depth=1
+git show "origin/$GITHUB_BASE_REF:models/firmware.uvl" &gt; /tmp/base.uvl
+python tools/compare_models.py /tmp/base.uvl models/firmware.uvl &gt;&gt; "$GITHUB_STEP_SUMMARY"
+</pre>
+<div class="tip"><p><span class="es">Decide qué es un error y qué un aviso. Típicamente: modelo vacío y features muertas → error; falsas opcionales y restricciones redundantes → aviso; caída del número de configuraciones de más de un X % → requiere aprobación explícita de quien es dueño del modelo (con un fichero CODEOWNERS sobre <code>models/</code>).</span><span class="en">Decide what is an error and what is a warning. Typically: void model and dead features → error; false-optional features and redundant constraints → warning; a drop in the number of configurations of more than X % → requires explicit approval from the model's owner (with a CODEOWNERS file on <code>models/</code>).</span></p></div>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Por qué no basta con leer el diff de un <code>.uvl</code> en una revisión?</span><span class="en">Why is reading a <code>.uvl</code> diff not enough in a review?</span></p>
+<ol><li><span class="es">Porque git no sabe comparar ficheros UVL.</span><span class="en">Because git cannot diff UVL files.</span></li><li><span class="es">Porque UVL no admite comentarios.</span><span class="en">Because UVL does not allow comments.</span></li><li><span class="es">Porque el efecto de una restricción es global: puede matar features o vaciar el modelo en combinación con reglas que no aparecen en el diff.</span><span class="en">Because a constraint's effect is global: it can kill features or void the model in combination with rules that do not appear in the diff.</span></li></ol>
+<p class="why"><span class="es">El PR del ejemplo solo añade dos líneas razonables, pero combinadas con <code>OTA =&gt; WiFi &amp; Crypto</code> y <code>WiFi =&gt; ESP32 | RP2040</code> matan OTA. El análisis automático lo detecta; la vista humana, rara vez.</span><span class="en">The example PR only adds two reasonable lines, but combined with <code>OTA =&gt; WiFi &amp; Crypto</code> and <code>WiFi =&gt; ESP32 | RP2040</code> they kill OTA. Automated analysis catches it; human eyes rarely do.</span></p>
+</div>
+
+<h2 id="build"><span class="es">De la configuración al build</span><span class="en">From configuration to build</span></h2>
+<p><span class="es">El modelo vive en el espacio del problema; el código, en el de la solución. El puente es una <b>configuración</b> (la lista de features elegidas) traducida a lo que entienda tu sistema de build: macros del preprocesador, un fichero <code>.config</code> estilo Kconfig, opciones de CMake, variables de entorno, un JSON para la aplicación… El widget toma el modelo del laboratorio de abajo (edítalo si quieres), te deja elegir una configuración y la exporta.</span><span class="en">The model lives in the problem space; the code, in the solution space. The bridge is a <b>configuration</b> (the list of selected features) translated into whatever your build system understands: preprocessor macros, a Kconfig-style <code>.config</code> file, CMake options, environment variables, a JSON file for the application… The widget takes the model from the lab below (edit it if you like), lets you choose a configuration and exports it.</span></p>
+<div id="exportlab">
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="Modelo de origen del exportador" data-title-en="Source model for the exporter">
+namespace Firmware
+
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+
+constraints
+    OTA => WiFi & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+</script>
+</div>
+<div class="wbox" id="exporter">
+  <h4><span class="es">Exportador de configuraciones</span><span class="en">Configuration exporter</span></h4>
+  <div class="wrow">
+    <button class="btn" data-a="rand">🎲 <span class="es">Configuración aleatoria uniforme</span><span class="en">Uniform random configuration</span></button>
+    <label><span class="es">Formato</span><span class="en">Format</span> <select data-a="fmt"><option value="json">JSON</option><option value="h">C header (#define)</option><option value="kconfig">.config (Kconfig)</option><option value="cmake">CMake -D</option><option value="env">.env</option></select></label>
+    <label><span class="es">Prefijo</span><span class="en">Prefix</span> <input type="text" data-a="prefix" value="CONFIG_" size="10"></label>
+    <label><input type="checkbox" data-a="abs"> <span class="es">incluir abstractas</span><span class="en">include abstract</span></label>
+    <button class="btn" data-a="dl">⬇ <span class="es">Descargar</span><span class="en">Download</span></button>
+  </div>
+  <p style="font-size:.85rem;color:var(--mute)"><span class="es">Haz clic en las features para añadirlas o quitarlas de la configuración.</span><span class="en">Click the features to add them to or remove them from the configuration.</span></p>
+  <div class="fchips" data-o="chips"></div>
+  <div data-o="valid"></div>
+  <pre class="outp" data-o="out"></pre>
+</div>
+<script>
+(function () {
+  const T = (es, en) => LearnUVL.t(es, en), E = (s) => LearnUVL.esc(s);
+  const box = document.getElementById('exporter');
+  let ta = null, m = null, an = null, sel = new Set(), err = null;
+  const q = (a) => box.querySelector(`[data-a=${a}]`);
+  const ident = (n) => n.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+  function load() {
+    try { m = UVL.load(ta.value); an = new UVL.Analyzer(m); err = null; } catch (e) { err = e; an = null; }
+    if (an) { sel = new Set([...sel].filter((n) => m.features.has(n))); if (!sel.size) { const s = an.sample(1)[0]; if (s) sel = new Set(s); } }
+    render();
+  }
+  function text() {
+    const fmt = q('fmt').value, pre = q('prefix').value, abs = q('abs').checked;
+    const names = an.names.filter((n) => abs || !m.features.get(n).abstract);
+    const on = (n) => sel.has(n);
+    const hdr = `generated from ${m.namespace || m.root.name}.uvl — do not edit`;
+    if (fmt === 'json') return JSON.stringify({ model: m.namespace || m.root.name, features: Object.fromEntries(names.map((n) => [n, on(n)])) }, null, 2);
+    if (fmt === 'h') { const g = ident(pre + 'FEATURES_H'); return `/* ${hdr} */\n#ifndef ${g}\n#define ${g}\n\n` + names.map((n) => (on(n) ? `#define ${pre}${ident(n)} 1` : `/* #undef ${pre}${ident(n)} */`)).join('\n') + `\n\n#endif /* ${g} */\n`; }
+    if (fmt === 'kconfig') return `# ${hdr}\n` + names.map((n) => (on(n) ? `${pre}${ident(n)}=y` : `# ${pre}${ident(n)} is not set`)).join('\n') + '\n';
+    if (fmt === 'cmake') return `# ${hdr}\ncmake -S . -B build \\\n` + names.map((n) => `  -D${pre}${ident(n)}=${on(n) ? 'ON' : 'OFF'}`).join(' \\\n') + '\n';
+    return `# ${hdr}\n` + names.map((n) => `${pre}${ident(n)}=${on(n) ? 1 : 0}`).join('\n') + '\n';
+  }
+  function render() {
+    const out = box.querySelector('[data-o=out]');
+    if (!ta) return;
+    if (err) { box.querySelector('[data-o=chips]').innerHTML = ''; box.querySelector('[data-o=valid]').innerHTML = `<p class="koc">${E(err.message)}</p>`; out.textContent = ''; return; }
+    box.querySelector('[data-o=chips]').innerHTML = an.names.map((n) => `<span class="${sel.has(n) ? 'on' : ''}" data-n="${E(n)}">${E(n)}</span>`).join('');
+    box.querySelectorAll('[data-o=chips] span').forEach((s) => (s.onclick = () => { const n = s.dataset.n; sel.has(n) ? sel.delete(n) : sel.add(n); render(); }));
+    const r = an.check([...sel]);
+    box.querySelector('[data-o=valid]').innerHTML = r.ok ? `<p class="okc">✔ ${T('Configuración válida: se puede construir.', 'Valid configuration: it can be built.')}</p>` :
+      `<p><span class="koc">✖ ${T('Configuración inválida: el build debería rechazarla.', 'Invalid configuration: the build should reject it.')}</span><br>${r.reasons.map((x) => `<code>${E(x)}</code>`).join(' ')}</p>`;
+    out.textContent = text();
+  }
+  q('rand').onclick = () => { if (an) { const s = an.sample(1)[0]; if (s) sel = new Set(s); render(); } };
+  ['fmt', 'abs'].forEach((a) => (q(a).onchange = render)); q('prefix').oninput = render;
+  q('dl').onclick = () => { if (!an) return; const ext = { json: 'json', h: 'h', kconfig: 'config', cmake: 'sh', env: 'env' }[q('fmt').value]; LearnUVL.download('product.' + ext, text()); };
+  document.addEventListener('learnuvl-ready', () => {
+    const host = document.getElementById('exportlab'); ta = host.querySelector('textarea');
+    let tm; ta.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(load, 300); });
+    host.querySelector('[data-act=reset]').addEventListener('click', () => setTimeout(load, 50));
+    load();
+  });
+  document.addEventListener('langchange', render);
+})();
+</script>
+<p><span class="es">Fíjate en dos decisiones de diseño. Primero, las features <b>abstractas</b> (<code>Firmware</code>) no generan macro por defecto: existen para estructurar el modelo, no tienen código asociado. Segundo, el exportador <b>valida antes de generar</b>: un build nunca debería compilar una configuración inválida, porque eso es exactamente producir un producto que el modelo dice que no existe.</span><span class="en">Notice two design decisions. First, <b>abstract</b> features (<code>Firmware</code>) do not generate a macro by default: they exist to structure the model and have no associated code. Second, the exporter <b>validates before generating</b>: a build should never compile an invalid configuration, because that is exactly producing a product the model says does not exist.</span></p>
+<h3><span class="es">El mismo generador, en un script</span><span class="en">The same generator, as a script</span></h3>
+<p><span class="es">En un proyecto real esto es un pequeño script en el build. Recibe la configuración en JSON (con todas las features a <code>true</code>/<code>false</code>, como la que exporta el widget) y escribe la cabecera. La validación contra el modelo se hace antes, con flamapy o con tu herramienta de análisis.</span><span class="en">In a real project this is a small script in the build. It receives the configuration as JSON (with every feature set to <code>true</code>/<code>false</code>, like the one the widget exports) and writes the header. Validation against the model happens before, with flamapy or your analysis tool.</span></p>
+<pre class="code">
+# tools/gen_header.py — product.json -&gt; include/features.h
+import json, re, sys
+
+cfg = json.load(open(sys.argv[1]))
+prefix = "CONFIG_"
+ident = lambda n: re.sub(r"[^A-Z0-9]+", "_", n.upper()).strip("_")
+
+lines = ["/* generated — do not edit */", "#pragma once"]
+for name, on in sorted(cfg["features"].items()):
+    macro = prefix + ident(name)
+    lines.append(f"#define {macro} 1" if on else f"/* #undef {macro} */")
+open(sys.argv[2], "w").write("\n".join(lines) + "\n")
+</pre>
+<pre class="code">
+/* in the solution space */
+#include "features.h"
+
+void app_main(void) {
+#ifdef CONFIG_OTA
+    ota_start();          /* compiled only in products with OTA */
+#endif
+#if defined(CONFIG_WIFI) &amp;&amp; defined(CONFIG_CRYPTO)
+    tls_init();
+#endif
+}
+</pre>
+<div class="warn"><p><span class="es">Cuidado con la deriva entre los dos espacios: si el código usa <code>CONFIG_OTA</code> pero alguien renombra la feature a <code>RemoteUpdate</code> en el modelo, el <code>#ifdef</code> se queda siempre falso sin que nadie lo note. Herramientas de análisis de variabilidad en código (por ejemplo, comprobar que cada macro <code>CONFIG_*</code> usada en el código corresponde a una feature del modelo) cierran ese hueco; un simple <code>grep</code> en CI ya ayuda mucho.</span><span class="en">Beware of drift between the two spaces: if the code uses <code>CONFIG_OTA</code> but someone renames the feature to <code>RemoteUpdate</code> in the model, the <code>#ifdef</code> stays false forever without anyone noticing. Variability-aware code analysis (for example, checking that every <code>CONFIG_*</code> macro used in the code corresponds to a model feature) closes that gap; a simple <code>grep</code> in CI already helps a lot.</span></p></div>
+
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿Por qué el generador de flags no emite macros para las features abstractas por defecto?</span><span class="en">Why does the flag generator not emit macros for abstract features by default?</span></p>
+<ol><li><span class="es">Porque las abstractas estructuran el modelo y no tienen implementación asociada.</span><span class="en">Because abstract features structure the model and have no associated implementation.</span></li><li><span class="es">Porque las abstractas siempre están muertas.</span><span class="en">Because abstract features are always dead.</span></li><li><span class="es">Porque C no admite macros con esos nombres.</span><span class="en">Because C does not allow macros with those names.</span></li></ol>
+<p class="why"><span class="es">Una feature abstracta (como <code>Firmware</code> o un <code>LogLevel</code> que solo agrupa) no corresponde a ningún artefacto; generar una macro para ella solo añade ruido.</span><span class="en">An abstract feature (like <code>Firmware</code> or a <code>LogLevel</code> that merely groups) corresponds to no artefact; generating a macro for it only adds noise.</span></p>
+</div>
+
+<h2 id="practice"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Firmware","OTA","LoRa","STM32","WiFi","Crypto"],"implies":[["LoRa","STM32"],["OTA","Crypto"]],"noDead":true,"notVoid":true}'>
+<h4><span class="es">Haz pasar el CI</span><span class="en">Make CI pass</span></h4>
+<p><span class="es">Este es el modelo de la rama del PR: el CI falla porque <code>OTA</code> está muerta. Arréglalo de forma que se mantengan las reglas de negocio “LoRa solo con STM32” y “OTA necesita Crypto”, y que no quede ninguna feature muerta. Decide tú qué regla era la errónea.</span><span class="en">This is the PR branch model: CI fails because <code>OTA</code> is dead. Fix it so that the business rules “LoRa only with STM32” and “OTA needs Crypto” still hold, and no feature is dead. You decide which rule was wrong.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="440">
+namespace Firmware
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+constraints
+    OTA => WiFi & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+    LoRa => STM32
+    OTA => LoRa
+</script>
+<p class="hint"><span class="es">OTA no puede exigir a la vez Wi-Fi y LoRa. Una opción: que OTA exija <i>alguno</i> de los dos, <code>OTA =&gt; (WiFi | LoRa) &amp; Crypto</code>, y borrar <code>OTA =&gt; LoRa</code>.</span><span class="en">OTA cannot require both Wi-Fi and LoRa. One option: make OTA require <i>either</i> of them, <code>OTA =&gt; (WiFi | LoRa) &amp; Crypto</code>, and delete <code>OTA =&gt; LoRa</code>.</span></p>
+<script type="text/plain" class="solution">
+namespace Firmware
+features
+    Firmware {abstract}
+        mandatory
+            Board
+                alternative
+                    ESP32
+                    STM32
+                    RP2040
+            Logging
+                alternative
+                    LogOff
+                    LogError
+                    LogDebug
+        optional
+            Connectivity
+                or
+                    WiFi
+                    BLE
+                    LoRa
+            OTA
+            Crypto
+constraints
+    OTA => (WiFi | LoRa) & Crypto
+    WiFi => ESP32 | RP2040
+    BLE => ESP32
+    LoRa => STM32
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["NET","WIFI","BT","BT_MESH","CRYPTO","LOG_ERR","LOG_DBG"],"implies":[["WIFI","NET"],["WIFI","CRYPTO"],["BT_MESH","BT"],["BT_MESH","NET"]],"never":[["LOG_ERR","LOG_DBG"]],"count":26}'>
+<h4><span class="es">Traduce un Kconfig</span><span class="en">Translate a Kconfig</span></h4>
+<p><span class="es">Traduce a UVL el fragmento de Kconfig de la sección de TraVarT (NET, WIFI con <code>depends on NET</code> y <code>select CRYPTO</code>, BT, BT_MESH con <code>depends on BT &amp;&amp; NET</code>, CRYPTO y la <code>choice</code> de nivel de log). Usa los nombres de Kconfig tal cual. El resultado debe tener <b>26</b> configuraciones.</span><span class="en">Translate the Kconfig fragment from the TraVarT section into UVL (NET, WIFI with <code>depends on NET</code> and <code>select CRYPTO</code>, BT, BT_MESH with <code>depends on BT &amp;&amp; NET</code>, CRYPTO and the log-level <code>choice</code>). Use the Kconfig names as they are. The result must have <b>26</b> configurations.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all">
+features
+    Kernel {abstract}
+        optional
+            NET
+</script>
+<p class="hint"><span class="es">La <code>choice</code> es un grupo <code>alternative</code> bajo una feature abstracta obligatoria. <code>depends on</code> se puede expresar con la jerarquía (WIFI hija de NET) o con una restricción (<code>BT_MESH =&gt; NET</code>). <code>select</code> es una implicación.</span><span class="en">The <code>choice</code> is an <code>alternative</code> group under a mandatory abstract feature. <code>depends on</code> can be expressed through the hierarchy (WIFI as a child of NET) or with a constraint (<code>BT_MESH =&gt; NET</code>). <code>select</code> is an implication.</span></p>
+<script type="text/plain" class="solution">
+features
+    Kernel {abstract}
+        mandatory
+            LogLevel {abstract}
+                alternative
+                    LOG_ERR
+                    LOG_DBG
+        optional
+            NET
+                optional
+                    WIFI
+            BT
+                optional
+                    BT_MESH
+            CRYPTO
+constraints
+    BT_MESH => NET
+    WIFI => CRYPTO
+</script>
+</div>
+<script type="text/uvl" data-lab data-tabs="analysis,all,logic" data-title-es="La traducción de referencia, para explorar" data-title-en="The reference translation, to explore">
+features
+    Kernel {abstract}
+        mandatory
+            LogLevel {abstract}
+                alternative
+                    LOG_ERR
+                    LOG_DBG
+        optional
+            NET
+                optional
+                    WIFI
+            BT
+                optional
+                    BT_MESH
+            CRYPTO
+constraints
+    BT_MESH => NET
+    WIFI => CRYPTO
+</script>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Qué herramienta es un language server para escribir UVL en el editor?</span><span class="en">Which tool is a language server for writing UVL in the editor?</span></p>
+<ol><li>flamapy</li><li>TraVarT</li><li>UVLHub</li><li>UVLS</li></ol>
+<p class="why"><span class="es">UVLS (UVL Language Server) es la base de la extensión de VS Code: diagnósticos, autocompletado, grafo del modelo.</span><span class="en">UVLS (UVL Language Server) is the basis of the VS Code extension: diagnostics, completion, model graph.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">En Kconfig, <code>select CRYPTO</code> dentro de <code>config WIFI</code> se traduce a UVL como…</span><span class="en">In Kconfig, <code>select CRYPTO</code> inside <code>config WIFI</code> translates to UVL as…</span></p>
+<ol><li><code>CRYPTO =&gt; WIFI</code></li><li><code>WIFI =&gt; CRYPTO</code></li><li><span class="es">CRYPTO como hija obligatoria de WIFI</span><span class="en">CRYPTO as a mandatory child of WIFI</span></li><li><code>WIFI &lt;=&gt; CRYPTO</code></li></ol>
+<p class="why"><span class="es"><code>select</code> fuerza a CRYPTO cuando WIFI está activa, pero CRYPTO puede estar sin WIFI: una implicación. Ponerla como hija obligatoria la haría depender de WIFI, que no es lo que dice Kconfig.</span><span class="en"><code>select</code> forces CRYPTO when WIFI is on, but CRYPTO may be on without WIFI: an implication. Making it a mandatory child would make it depend on WIFI, which is not what Kconfig says.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Qué debería hacer un pipeline de CI cuando un PR deja una feature muerta?</span><span class="en">What should a CI pipeline do when a PR leaves a feature dead?</span></p>
+<ol><li><span class="es">Nada: las features muertas son inofensivas.</span><span class="en">Nothing: dead features are harmless.</span></li><li><span class="es">Borrar la feature automáticamente.</span><span class="en">Delete the feature automatically.</span></li><li><span class="es">Fallar (o al menos bloquear el merge) e indicar qué feature ha muerto, para que una persona decida qué regla está mal.</span><span class="en">Fail (or at least block the merge) and report which feature died, so a person decides which rule is wrong.</span></li></ol>
+<p class="why"><span class="es">Una feature muerta casi siempre es un error de modelado, pero la reparación correcta (qué regla cambiar) requiere conocimiento del dominio. El CI detecta; la persona decide.</span><span class="en">A dead feature is almost always a modelling error, but the right repair (which rule to change) requires domain knowledge. CI detects; the person decides.</span></p>
+</div>
+<div class="tip"><p><span class="es">Siguiente paso: <a href="10-modeling.html">lección 10</a>, donde usarás todo esto para escribir modelos limpios desde el principio y para reconocer (y arreglar) los errores de modelado más comunes.</span><span class="en">Next step: <a href="10-modeling.html">lesson 10</a>, where you will use all this to write clean models from the start and to recognise (and fix) the most common modelling mistakes.</span></p></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11 · Counting configurations: towards countless — learnUVL</title>
+<meta name="description" content="Why counting configurations matters, #SAT and #P, exact model counting with DPLL, components and caching, d-DNNF knowledge compilation, uniform sampling, and countless.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.wbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+.wbar .sp { flex: 1; }
+.wstats { display: flex; flex-wrap: wrap; gap: 14px; font: 600 .85rem var(--mono); color: var(--mute); margin: 8px 0; }
+.wstats b { color: var(--fg); }
+.trace-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 860px) { .trace-grid { grid-template-columns: 1fr; } }
+.trace-log { font: 12.5px/1.5 var(--mono); height: 380px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px; position: relative; }
+.trace-log div { padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.trace-log div.cur { background: var(--bg3); outline: 1px solid var(--acc); }
+.trace-log div.future { display: none; }
+.tg { display: inline-block; min-width: 4.6em; font-weight: 800; }
+.k-start .tg, .k-done .tg { color: var(--fg); }
+.k-prop .tg { color: var(--acc2); }
+.k-branch .tg { color: var(--acc); }
+.k-split .tg, .k-prod .tg { color: var(--violet); }
+.k-hit .tg { color: var(--gold); }
+.k-conflict .tg { color: var(--red); }
+.k-leaf .tg { color: var(--green); }
+.k-sum .tg { color: var(--orange); }
+.trace-side { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: .9rem; }
+.trace-side h5 { margin: .2em 0 .4em; font: 700 .75rem var(--mono); color: var(--mute); text-transform: uppercase; letter-spacing: .05em; }
+.lit { display: inline-block; margin: 2px; padding: 1px 7px; border-radius: 6px; font: 600 12px var(--mono); border: 1px solid var(--line); }
+.lit.t { color: var(--green); border-color: var(--green); }
+.lit.f { color: var(--red); border-color: var(--red); }
+.cls { display: block; font: 12px var(--mono); padding: 1px 0; color: var(--fg); }
+.explain { min-height: 3.2em; margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--acc); background: var(--bg3); border-radius: 0 8px 8px 0; font-size: .95rem; }
+#ddnnf svg { width: 100%; height: auto; display: block; }
+#ddnnf .edge { stroke: var(--dim); stroke-width: 1.6; transition: stroke .3s, opacity .3s; }
+#ddnnf .edge.taken { stroke: var(--gold); stroke-width: 3.4; }
+#ddnnf .node circle, #ddnnf .node rect { fill: var(--bg2); stroke: var(--acc); stroke-width: 2; transition: all .3s; }
+#ddnnf .node.or circle { stroke: var(--orange); }
+#ddnnf .node.and circle { stroke: var(--violet); }
+#ddnnf .node.leaf rect { stroke: var(--acc2); cursor: pointer; }
+#ddnnf .node.leaf:hover rect { fill: var(--bg3); }
+#ddnnf .node.zero { opacity: .35; }
+#ddnnf .node.taken circle, #ddnnf .node.taken rect { stroke: var(--gold); stroke-width: 3.4; }
+#ddnnf .node.forced rect { fill: var(--acc2); }
+#ddnnf .node.forced text.lbl { fill: var(--bg); }
+#ddnnf text { fill: var(--fg); font: 700 13px var(--mono); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+#ddnnf text.cnt { fill: var(--gold); font: 800 13px var(--mono); }
+#ddnnf text.cnt.flash { fill: var(--acc2); }
+#ddnnf text.dec { fill: var(--mute); font: 600 10.5px var(--mono); }
+.histo { display: flex; gap: 6px; align-items: flex-end; height: 90px; margin-top: 8px; }
+.histo div { flex: 1; background: var(--acc); border-radius: 4px 4px 0 0; position: relative; min-width: 18px; transition: height .4s; }
+.histo div small { position: absolute; top: -1.3em; left: 0; right: 0; text-align: center; font: 600 10px var(--mono); color: var(--mute); }
+.histo-l { display: flex; gap: 6px; font: 10px var(--mono); color: var(--mute); }
+.histo-l span { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 18px; }
+.impact-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .impact-grid { grid-template-columns: 1fr; } }
+#galaxy svg { width: 100%; height: auto; background: radial-gradient(circle, #1b2340 0%, #070a12 70%); border-radius: 10px; display: block; }
+#galaxy circle.star { transition: opacity .5s, r .5s; }
+.irow { display: grid; grid-template-columns: 7.5em 1fr 3.4em 4.6em 4.6em; gap: 6px; align-items: center; font: 12.5px var(--mono); padding: 2px 0; }
+.irow .bar { height: 9px; background: var(--bg3); border-radius: 5px; overflow: hidden; }
+.irow .bar i { display: block; height: 100%; background: var(--acc2); }
+.irow button { font: 600 11.5px var(--mono); padding: 2px 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); cursor: pointer; }
+.irow button:hover { border-color: var(--acc); }
+.irow.core .nm { color: var(--gold); font-weight: 800; }
+.irow.dead .nm { text-decoration: line-through; opacity: .5; }
+.irow.decided .nm::after { content: ' ●'; color: var(--acc); }
+.bignum { font: 800 1.7rem var(--mono); color: var(--gold); }
+</style>
+</head>
+<body data-page="lesson" data-lesson="11-counting">
+<main>
+<div class="kicker">Lección 11 · Lesson 11</div>
+<h1><span class="es">Contar configuraciones: hacia countless</span><span class="en">Counting configurations: towards countless</span></h1>
+<p class="lead"><span class="es">Llevas diez lecciones escribiendo modelos y viendo un número en la barra de estado de cada laboratorio: «240 configuraciones válidas». En esta lección final abrimos la caja: por qué ese número importa, por qué es tan difícil de calcular, cómo lo calculan los contadores exactos y cómo la <b>compilación de conocimiento</b> lo convierte en algo instantáneo incluso para modelos con 10<sup>1534</sup> configuraciones. Es el puente hacia <a href="https://github.com/juaquicar/countless">countless</a>.</span><span class="en">For ten lessons you have been writing models and watching a number in every lab's status bar: "240 valid configurations". In this final lesson we open the box: why that number matters, why it is so hard to compute, how exact counters compute it, and how <b>knowledge compilation</b> makes it instantaneous even for models with 10<sup>1534</sup> configurations. It is the bridge to <a href="https://github.com/juaquicar/countless">countless</a>.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Para qué sirve contar: tamaño del espacio de pruebas, muestreo uniforme, probabilidad de cada feature, métricas e impacto de las decisiones.</span><span class="en">What counting is for: test-space size, uniform sampling, the probability of each feature, metrics and the impact of decisions.</span></li>
+<li><span class="es">Qué son #SAT y la clase #P, y por qué la fuerza bruta es imposible.</span><span class="en">What #SAT and the class #P are, and why brute force is impossible.</span></li>
+<li><span class="es">Cómo funciona un contador exacto: búsqueda DPLL exhaustiva, propagación unitaria, descomposición en componentes, caché y orden de variables.</span><span class="en">How an exact counter works: exhaustive DPLL search, unit propagation, component decomposition, caching and variable ordering.</span></li>
+<li><span class="es">Qué es un circuito d-DNNF y por qué contar, condicionar, analizar y muestrear sobre él es lineal.</span><span class="en">What a d-DNNF circuit is and why counting, conditioning, analysing and sampling on it is linear.</span></li>
+<li><span class="es">Qué hace <b>countless</b>, cómo usarlo desde el navegador y el terminal, y cómo llevar tus propios modelos a él.</span><span class="en">What <b>countless</b> does, how to use it from the browser and the terminal, and how to take your own models to it.</span></li>
+</ul></div>
+
+<h2 id="why"><span class="es">¿Por qué contar configuraciones?</span><span class="en">Why count configurations?</span></h2>
+<p><span class="es">«¿Cuántas configuraciones válidas hay?» parece una curiosidad, pero casi todas las preguntas cuantitativas sobre una línea de productos se reducen a contar, a veces bajo alguna condición. Si sabes contar <em>rápido y exactamente</em>, sabes responder a todas ellas.</span><span class="en">"How many valid configurations are there?" sounds like trivia, but almost every quantitative question about a product line boils down to counting, sometimes under a condition. If you can count <em>fast and exactly</em>, you can answer all of them.</span></p>
+<table>
+<tr><th><span class="es">Pregunta de ingeniería</span><span class="en">Engineering question</span></th><th><span class="es">Consulta de conteo</span><span class="en">Counting query</span></th></tr>
+<tr><td><span class="es"><b>Tamaño del espacio de pruebas</b>: ¿podemos probar todas las variantes? ¿cuánto cubre nuestra batería?</span><span class="en"><b>Test-space size</b>: can we test every variant? how much does our test suite cover?</span></td><td><code>#FM</code></td></tr>
+<tr><td><span class="es"><b>Probabilidad de que se use una feature</b> si todas las configuraciones son igual de probables (cuánto código afecta un bug en ella).</span><span class="en"><b>Probability that a feature is used</b> if every configuration is equally likely (how much a bug in it matters).</span></td><td><code>#(FM ∧ F) / #FM</code></td></tr>
+<tr><td><span class="es"><b>Core y muertas</b>: la feature está en todas o en ninguna.</span><span class="en"><b>Core and dead</b>: the feature is in all or in none.</span></td><td><code>#(FM ∧ F) = #FM</code> / <code>= 0</code></td></tr>
+<tr><td><span class="es"><b>Impacto de una decisión</b>: ¿cuánto reduce el espacio elegir <i>Electric</i>?</span><span class="en"><b>Impact of a decision</b>: how much does choosing <i>Electric</i> shrink the space?</span></td><td><code>#FM / #(FM ∧ Electric)</code></td></tr>
+<tr><td><span class="es"><b>Muestreo uniforme</b> para pruebas sin sesgo: cada variante con la misma probabilidad.</span><span class="en"><b>Uniform sampling</b> for unbiased testing: every variant with the same probability.</span></td><td><span class="es">conteos de subproblemas</span><span class="en">counts of subproblems</span></td></tr>
+<tr><td><span class="es"><b>Métricas del espacio</b>: crecimiento entre versiones, grado de variabilidad, efecto de añadir una restricción.</span><span class="en"><b>Configuration-space metrics</b>: growth between releases, degree of variability, effect of adding a constraint.</span></td><td><code>#FM<sub>v2</sub> / #FM<sub>v1</sub></code></td></tr>
+<tr><td><span class="es"><b>Configurador interactivo</b>: tras cada clic, ¿cuántas opciones quedan y qué se ha vuelto obligatorio o imposible?</span><span class="en"><b>Interactive configurator</b>: after every click, how many options remain and what became mandatory or impossible?</span></td><td><code>#(FM ∧ choices ∧ F)</code></td></tr>
+</table>
+<div class="note"><p><span class="es">La notación <code>#φ</code> significa «número de asignaciones de verdad que satisfacen φ». En la lección 07 viste que un modelo UVL se traduce a una fórmula proposicional <code>FM</code> sobre una variable por feature; contar configuraciones es exactamente contar los modelos (las soluciones) de esa fórmula.</span><span class="en">The notation <code>#φ</code> means "number of truth assignments that satisfy φ". In lesson 07 you saw that a UVL model translates into a propositional formula <code>FM</code> over one variable per feature; counting configurations is exactly counting the models (the solutions) of that formula.</span></p></div>
+<p><span class="es">El caso del <b>muestreo uniforme</b> merece una frase más. Para probar un sistema configurable no podemos ejecutar todas las variantes, así que elegimos unas cuantas. Si las elegimos «a mano» o con un solver SAT que siempre devuelve soluciones parecidas, la muestra está sesgada: hay zonas del espacio que nunca se prueban. Una muestra <em>uniforme</em> da a cada configuración válida exactamente la misma probabilidad, lo que permite razonar estadísticamente sobre los fallos encontrados. Y la forma más directa de muestrear uniformemente es… contar.</span><span class="en">The case of <b>uniform sampling</b> deserves one more sentence. To test a configurable system we cannot run every variant, so we pick a few. If we pick them "by hand" or with a SAT solver that keeps returning similar solutions, the sample is biased: some regions of the space are never tested. A <em>uniform</em> sample gives every valid configuration exactly the same probability, which lets us reason statistically about the failures we find. And the most direct way to sample uniformly is… to count.</span></p>
+
+<h2 id="brute"><span class="es">Por qué la fuerza bruta es imposible</span><span class="en">Why brute force is impossible</span></h2>
+<p><span class="es">La idea ingenua es recorrer las 2<sup><i>n</i></sup> asignaciones y comprobar cada una. Con 13 features (el coche del curso) son 8.192 comprobaciones: trivial. Pero la lección 01 ya te mostró hacia dónde va esto:</span><span class="en">The naïve idea is to walk through all 2<sup><i>n</i></sup> assignments and check each one. With 13 features (the course's car) that is 8,192 checks: trivial. But lesson 01 already showed you where this is heading:</span></p>
+<table>
+<tr><th><span class="es">Modelo</span><span class="en">Model</span></th><th>features</th><th><span class="es">configuraciones</span><span class="en">configurations</span></th><th><span class="es">a 10<sup>9</sup> por segundo</span><span class="en">at 10<sup>9</sup> per second</span></th></tr>
+<tr><td><span class="es">Coche de juguete</span><span class="en">Toy car</span></td><td>13</td><td>240</td><td><span class="es">0,24 µs</span><span class="en">0.24 µs</span></td></tr>
+<tr><td><span class="es">Impresora (SoftVarE)</span><span class="en">Printer (SoftVarE)</span></td><td>172</td><td>2.278 × 10<sup>27</sup></td><td><span class="es">≈ 7 × 10<sup>10</sup> años</span><span class="en">≈ 7 × 10<sup>10</sup> years</span></td></tr>
+<tr><td>BusyBox</td><td>631</td><td>3.599 × 10<sup>141</sup></td><td><span class="es">≈ 10<sup>125</sup> años</span><span class="en">≈ 10<sup>125</sup> years</span></td></tr>
+<tr><td>Automotive #2</td><td>18,616</td><td>1.651 × 10<sup>1534</sup></td><td><span class="es">≈ 5 × 10<sup>1517</sup> años</span><span class="en">≈ 5 × 10<sup>1517</sup> years</span></td></tr>
+</table>
+<p><span class="es">El universo tiene unos 1,4 × 10<sup>10</sup> años. Y fíjate en que la tabla supone que solo visitamos las configuraciones <em>válidas</em>; la fuerza bruta real recorre las 2<sup>18616</sup> asignaciones, válidas o no. Ningún hardware arregla esto: hace falta un algoritmo que cuente <b>sin enumerar</b>.</span><span class="en">The universe is about 1.4 × 10<sup>10</sup> years old. And note that the table assumes we only visit the <em>valid</em> configurations; real brute force walks all 2<sup>18616</sup> assignments, valid or not. No hardware fixes this: we need an algorithm that counts <b>without enumerating</b>.</span></p>
+<p><span class="es">Calcula tú el orden de magnitud: con <i>N</i> configuraciones y una velocidad de <i>v</i> por segundo, el tiempo es <i>N</i>/<i>v</i>.</span><span class="en">Work out the order of magnitude yourself: with <i>N</i> configurations and a speed of <i>v</i> per second, the time is <i>N</i>/<i>v</i>.</span></p>
+<div class="step-viz" id="brutecalc">
+  <div class="wbar">
+    <label>log<sub>10</sub> N <input type="range" min="1" max="1600" value="141" data-i="n" style="width:220px" aria-label="log10 N"></label>
+    <label>log<sub>10</sub> v <input type="range" min="0" max="18" value="9" data-i="v" style="width:140px" aria-label="log10 v"></label>
+  </div>
+  <div data-o="out" style="font:600 1rem var(--mono)"></div>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('brutecalc');
+  const n = box.querySelector('[data-i=n]'), v = box.querySelector('[data-i=v]'), o = box.querySelector('[data-o=out]');
+  function upd() {
+    const es = document.documentElement.dataset.lang === 'es';
+    const ls = +n.value - +v.value; // log10 seconds
+    const ly = ls - Math.log10(3.156e7);
+    const age = ly - Math.log10(1.38e10);
+    let txt = `N = 10^${n.value}, v = 10^${v.value}/s → `;
+    if (ls < 0) txt += es ? 'menos de un segundo' : 'under a second';
+    else if (ly < 0) txt += `10^${ls.toFixed(1)} s`;
+    else txt += `≈ 10^${ly.toFixed(1)} ` + (es ? 'años' : 'years');
+    if (age > 0) txt += es ? ` = 10^${age.toFixed(1)} veces la edad del universo` : ` = 10^${age.toFixed(1)} times the age of the universe`;
+    o.textContent = txt;
+  }
+  n.oninput = v.oninput = upd; document.addEventListener('langchange', upd); upd();
+})();
+</script>
+
+<h2 id="sharpsat"><span class="es">#SAT y la clase #P</span><span class="en">#SAT and the class #P</span></h2>
+<p><span class="es"><b>SAT</b> pregunta si una fórmula en CNF tiene <em>al menos una</em> solución; es el problema NP-completo por excelencia (Cook, 1971). En análisis de modelos, SAT responde a «¿el modelo es vacío?», «¿esta configuración parcial se puede completar?», «¿esta feature está muerta?».</span><span class="en"><b>SAT</b> asks whether a CNF formula has <em>at least one</em> solution; it is the textbook NP-complete problem (Cook, 1971). In model analysis, SAT answers "is the model void?", "can this partial configuration be completed?", "is this feature dead?".</span></p>
+<p><span class="es"><b>#SAT</b> («sharp-SAT», <i>model counting</i>) pregunta <em>cuántas</em> soluciones tiene. Valiant (1979) definió la clase <b>#P</b>: los problemas de contar las soluciones de un problema de NP. #SAT es <b>#P-completo</b>, e incluso lo es para fórmulas muy sencillas en las que decidir la satisfacibilidad es fácil, como 2-CNF o fórmulas monótonas. Contar es, en general, mucho más difícil que decidir: el teorema de Toda (1991) muestra que con un oráculo #P se resuelve toda la jerarquía polinómica.</span><span class="en"><b>#SAT</b> ("sharp-SAT", <i>model counting</i>) asks <em>how many</em> solutions there are. Valiant (1979) defined the class <b>#P</b>: the problems of counting the solutions of an NP problem. #SAT is <b>#P-complete</b>, even for very simple formulas where deciding satisfiability is easy, such as 2-CNF or monotone formulas. Counting is in general much harder than deciding: Toda's theorem (1991) shows that a #P oracle solves the whole polynomial hierarchy.</span></p>
+<div class="two">
+<div class="card" style="cursor:default"><div class="n">SAT</div><h3><span class="es">¿Existe alguna?</span><span class="en">Is there one?</span></h3><p><span class="es">Puede parar en cuanto encuentra una solución. Los solvers CDCL modernos resuelven millones de cláusulas.</span><span class="en">It can stop as soon as it finds one solution. Modern CDCL solvers handle millions of clauses.</span></p></div>
+<div class="card" style="cursor:default"><div class="n">#SAT</div><h3><span class="es">¿Cuántas hay?</span><span class="en">How many?</span></h3><p><span class="es">Tiene que dar cuenta de <em>todas</em> las soluciones, sin enumerarlas. Exige trucos que aprovechen la estructura de la fórmula.</span><span class="en">It must account for <em>every</em> solution, without listing them. It needs tricks that exploit the structure of the formula.</span></p></div>
+</div>
+<p><span class="es">La buena noticia es que la complejidad en el peor caso no es toda la historia. Los modelos de features reales tienen mucha <b>estructura</b>: un árbol, grupos locales, pocas restricciones cross-tree comparadas con el número de features. Los contadores exactos explotan esa estructura y cuentan en milisegundos modelos con miles de features. Hay también contadores <em>aproximados</em> con garantías probabilísticas (ε, δ), pero en este curso nos interesa el número exacto, dígito a dígito.</span><span class="en">The good news is that worst-case complexity is not the whole story. Real feature models have a lot of <b>structure</b>: a tree, local groups, few cross-tree constraints compared with the number of features. Exact counters exploit that structure and count models with thousands of features in milliseconds. There are also <em>approximate</em> counters with probabilistic (ε, δ) guarantees, but in this course we care about the exact number, every digit of it.</span></p>
+<div class="warn"><p><span class="es"><b>Cuidado con las variables auxiliares.</b> Si la traducción a CNF introduce variables de Tseitin, el número de modelos de la CNF puede no coincidir con el de configuraciones. Solo coincide si cada auxiliar está <em>definida</em> por una equivalencia completa (<code>v ⇔ a ∧ b</code>, no solo <code>v ⇒ a ∧ b</code>): entonces cada configuración fija un único valor de las auxiliares. Lo viste en la lección 07; tanto el motor de este curso como countless lo hacen así.</span><span class="en"><b>Beware of auxiliary variables.</b> If the CNF translation introduces Tseitin variables, the number of models of the CNF may differ from the number of configurations. They match only if every auxiliary is <em>defined</em> by a full equivalence (<code>v ⇔ a ∧ b</code>, not just <code>v ⇒ a ∧ b</code>): then each configuration fixes a single value of the auxiliaries. You saw it in lesson 07; both this course's engine and countless do it that way.</span></p></div>
+
+<h2 id="dpll"><span class="es">Contar sin enumerar: DPLL exhaustivo</span><span class="en">Counting without enumerating: exhaustive DPLL</span></h2>
+<p><span class="es">El algoritmo DPLL (Davis, Putnam, Logemann, Loveland, 1962) decide SAT eligiendo una variable, probando un valor y simplificando. Para <em>contar</em> basta con no parar en la primera solución y sumar las dos ramas, porque toda solución tiene <i>x</i> verdadera o falsa, nunca ambas:</span><span class="en">The DPLL algorithm (Davis, Putnam, Logemann, Loveland, 1962) decides SAT by picking a variable, trying a value and simplifying. To <em>count</em>, simply do not stop at the first solution and add up both branches, because every solution has <i>x</i> true or false, never both:</span></p>
+<p style="text-align:center;font:700 1.1rem var(--mono)">#F = #(F|<sub>x=1</sub>) + #(F|<sub>x=0</sub>)</p>
+<p><span class="es">Eso solo ya es fuerza bruta disfrazada (un árbol binario de profundidad <i>n</i>). Lo que lo hace práctico son cuatro ideas, todas presentes en el motor de este curso (<code>countCNF</code> en <code>uvl.js</code>) y, en versión industrial, en countless:</span><span class="en">On its own that is brute force in disguise (a binary tree of depth <i>n</i>). What makes it practical are four ideas, all present in this course's engine (<code>countCNF</code> in <code>uvl.js</code>) and, in industrial form, in countless:</span></p>
+<ol>
+<li><span class="es"><b>Propagación unitaria.</b> Si una cláusula se queda con un solo literal, ese literal es obligatorio: se asigna sin ramificar. Si una cláusula se queda vacía, hay conflicto y la rama cuenta 0. En un modelo de features la propagación hace casi todo el trabajo: elegir <i>Electric</i> apaga <i>Petrol</i>, <i>Diesel</i> y <i>Tow bar</i> sin decidir nada más.</span><span class="en"><b>Unit propagation.</b> If a clause is left with a single literal, that literal is forced: assign it without branching. If a clause becomes empty there is a conflict and the branch counts 0. In a feature model propagation does most of the work: choosing <i>Electric</i> switches off <i>Petrol</i>, <i>Diesel</i> and <i>Tow bar</i> without any further decision.</span></li>
+<li><span class="es"><b>Variables libres.</b> Si no quedan cláusulas, cada una de las <i>k</i> variables aún sin asignar puede valer 0 o 1: la rama vale 2<sup><i>k</i></sup> de golpe. Igual para variables que ya no aparecen en ninguna cláusula.</span><span class="en"><b>Free variables.</b> If no clauses are left, each of the <i>k</i> still-unassigned variables can be 0 or 1: the branch is worth 2<sup><i>k</i></sup> at once. The same holds for variables that no longer appear in any clause.</span></li>
+<li><span class="es"><b>Descomposición en componentes.</b> Si las cláusulas restantes se separan en grupos que no comparten variables, los grupos son independientes y <b>sus conteos se multiplican</b>: #(F<sub>1</sub> ∧ F<sub>2</sub>) = #F<sub>1</sub> · #F<sub>2</sub>. En un árbol de features, en cuanto la raíz está decidida, cada subárbol sin restricciones cruzadas es un componente.</span><span class="en"><b>Component decomposition.</b> If the remaining clauses split into groups that share no variables, the groups are independent and <b>their counts multiply</b>: #(F<sub>1</sub> ∧ F<sub>2</sub>) = #F<sub>1</sub> · #F<sub>2</sub>. In a feature tree, as soon as the root is decided, every subtree without cross-tree constraints is a component.</span></li>
+<li><span class="es"><b>Caché de componentes.</b> El mismo subproblema aparece una y otra vez en ramas distintas. Se guarda su conteo con la propia fórmula (sus cláusulas) como clave y la segunda vez se responde sin buscar.</span><span class="en"><b>Component caching.</b> The same subproblem appears again and again in different branches. Store its count keyed by the formula itself (its clauses) and answer the second time without searching.</span></li>
+</ol>
+<p><span class="es">Una quinta idea decide la velocidad real: el <b>orden de las variables</b>. Ramificar primero en las variables que más aparecen, o mejor, en los <em>separadores</em> del grafo de la fórmula, hace que esta se rompa antes en componentes pequeños. El motor del curso elige la variable más frecuente; countless calcula el orden con una eliminación de grado mínimo (<i>min-degree</i>) del grafo primal. Así funcionan, con más trucos (aprendizaje de cláusulas, <i>watched literals</i>), los contadores clásicos: relsat (Bayardo y Pehoushek, 2000) introdujo los componentes; Cachet (Sang et al., 2004) la caché; sharpSAT (Thurley, 2006) la hizo eficiente.</span><span class="en">A fifth idea sets the real speed: <b>variable ordering</b>. Branching first on the variables that occur most, or better, on the <em>separators</em> of the formula's graph, makes it fall apart into small components sooner. The course engine picks the most frequent variable; countless computes the order with a min-degree elimination of the primal graph. That is how the classic counters work, with more tricks (clause learning, watched literals): relsat (Bayardo and Pehoushek, 2000) introduced components; Cachet (Sang et al., 2004) caching; sharpSAT (Thurley, 2006) made it efficient.</span></p>
+<pre class="code">count(F, vars):
+    F ← unit_propagate(F)                  # forced literals, no branching
+    if F has an empty clause: return 0      # conflict
+    if F has no clauses:      return 2^|free vars|
+    total ← 2^|vars that appear in no clause|
+    for each component C of F:              # no shared variables
+        if C in cache: r ← cache[C]
+        else:
+            x ← pick_variable(C)            # ordering heuristic
+            r ← count(C | x=1) + count(C | x=0)
+            cache[C] ← r
+        total ← total × r                   # independent parts multiply
+    return total</pre>
+
+<h3><span class="es">Míralo funcionar paso a paso</span><span class="en">Watch it run step by step</span></h3>
+<p><span class="es">Este es un modelo diminuto de una app con un tema visual, sincronización y opciones para compartir. Tiene 9 features, 15 cláusulas y 20 configuraciones. El trazador de abajo ejecuta el mismo algoritmo que el motor del curso sobre su CNF real y te deja avanzar evento a evento. Fíjate en tres momentos: la <b>propagación</b> inicial (la raíz y <i>Theme</i> se fijan solas), la <b>división</b> en dos componentes que se multiplican, y el <b>acierto de caché</b> al final: el subproblema <code>¬Cloud ∨ Sync</code> ya se resolvió en otra rama.</span><span class="en">This is a tiny model of an app with a visual theme, synchronisation and sharing options. It has 9 features, 15 clauses and 20 configurations. The tracer below runs the same algorithm as the course engine on its real CNF and lets you advance event by event. Watch for three moments: the initial <b>propagation</b> (the root and <i>Theme</i> fix themselves), the <b>split</b> into two components that multiply, and the <b>cache hit</b> at the end: the subproblem <code>¬Cloud ∨ Sync</code> was already solved in another branch.</span></p>
+<pre class="code uvl">
+features
+    App
+        mandatory
+            Theme
+                alternative
+                    Light
+                    Dark
+        optional
+            Sync
+            Cloud
+            Share
+                or
+                    Mail
+                    Chat
+constraints
+    Cloud => Sync
+    Chat => Sync
+</pre>
+<div class="step-viz" id="dplltrace">
+  <div class="wbar">
+    <button class="btn" data-a="first" title="first">⏮</button>
+    <button class="btn" data-a="prev" title="previous">◀</button>
+    <button class="btn primary" data-a="play"><span class="es">▶ Reproducir</span><span class="en">▶ Play</span></button>
+    <button class="btn" data-a="next" title="next">▶</button>
+    <button class="btn" data-a="last" title="last">⏭</button>
+    <label style="margin-left:10px"><input type="checkbox" data-a="cache" checked> <span class="es">caché de componentes</span><span class="en">component cache</span></label>
+    <span class="sp"></span>
+    <span data-o="pos" style="font:600 .85rem var(--mono);color:var(--mute)"></span>
+  </div>
+  <div class="trace-grid">
+    <div class="trace-log" data-o="log"></div>
+    <div class="trace-side">
+      <h5><span class="es">Asignación en esta rama</span><span class="en">Assignment on this branch</span></h5>
+      <div data-o="path"></div>
+      <h5 style="margin-top:10px"><span class="es">Cláusulas pendientes</span><span class="en">Pending clauses</span></h5>
+      <div data-o="cls" style="max-height:230px;overflow:auto"></div>
+    </div>
+  </div>
+  <div class="explain" data-o="explain"></div>
+  <div class="wstats" data-o="stats"></div>
+</div>
+<script>
+(function () {
+  const SRC = `features
+    App
+        mandatory
+            Theme
+                alternative
+                    Light
+                    Dark
+        optional
+            Sync
+            Cloud
+            Share
+                or
+                    Mail
+                    Chat
+constraints
+    Cloud => Sync
+    Chat => Sync
+`;
+  const box = document.getElementById("dplltrace");
+  const $ = (k) => box.querySelector(`[data-o=${k}]`);
+  const es = () => document.documentElement.dataset.lang === 'es';
+  const t = (a, b) => (es() ? a : b);
+  const cnf = UVL.toCNF(UVL.load(SRC));
+  const names = cnf.names;
+  const vn = (v) => names[v - 1] || ('aux' + v);
+  const nm = (l) => (l < 0 ? '¬' : '') + vn(Math.abs(l));
+  const set = (vs) => '{' + vs.map(vn).join(', ') + '}';
+  const lit = (l) => `<span class="lit ${l > 0 ? 't' : 'f'}">${vn(Math.abs(l))} = ${l > 0 ? 1 : 0}</span>`;
+
+  function components(cls) {
+    const parent = new Map();
+    const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    for (const cl of cls) for (const l of cl) { const v = Math.abs(l); if (!parent.has(v)) parent.set(v, v); }
+    for (const cl of cls) { const a = find(Math.abs(cl[0])); for (const l of cl) { const b = find(Math.abs(l)); if (a !== b) parent.set(b, a); } }
+    const g = new Map();
+    for (const cl of cls) { const r = find(Math.abs(cl[0])); if (!g.has(r)) g.set(r, { cls: [], vars: new Set() }); const x = g.get(r); x.cls.push(cl); cl.forEach((l) => x.vars.add(Math.abs(l))); }
+    return [...g.values()].map((x) => ({ cls: x.cls, vars: [...x.vars] }));
+  }
+  // same algorithm as UVL.countCNF, instrumented to record a trace
+  function run(useCache) {
+    const ev = [], cache = new Map();
+    function count(cls, vars, d, path) {
+      const local = new Map(), units = [];
+      let changed = true;
+      while (changed) {
+        changed = false; const next = [];
+        for (const cl of cls) {
+          let sat = false; const rest = [];
+          for (const l of cl) { const v = local.get(Math.abs(l)); if (v === undefined) rest.push(l); else if ((l > 0) === v) { sat = true; break; } }
+          if (sat) continue;
+          if (!rest.length) { ev.push({ d, k: 'conflict', path: path.concat(units), f: null }); return 0n; }
+          if (rest.length === 1) { local.set(Math.abs(rest[0]), rest[0] > 0); units.push(rest[0]); changed = true; continue; }
+          next.push(rest);
+        }
+        cls = next;
+      }
+      path = path.concat(units);
+      if (units.length) ev.push({ d, k: 'prop', lits: units, path, f: cls });
+      const free = vars.filter((v) => !local.has(v));
+      if (!cls.length) { const r = 1n << BigInt(free.length); ev.push({ d, k: 'leaf', vars: free, val: r, path, f: cls }); return r; }
+      const inCl = new Set(); cls.forEach((c) => c.forEach((l) => inCl.add(Math.abs(l))));
+      const loose = free.filter((v) => !inCl.has(v));
+      const comps = components(cls);
+      if (comps.length > 1 || loose.length) ev.push({ d, k: 'split', comps: comps.map((c) => c.vars), loose, path, f: cls });
+      let total = 1n << BigInt(loose.length);
+      const factors = loose.length ? [total] : [];
+      for (const comp of comps) {
+        const key = comp.cls.map((c) => c.slice().sort((a, b) => a - b).join(',')).sort().join(';');
+        let r = useCache ? cache.get(key) : undefined;
+        if (r !== undefined) ev.push({ d, k: 'hit', vars: comp.vars, val: r, path, f: comp.cls });
+        else {
+          const freq = new Map(); for (const cl of comp.cls) for (const l of cl) freq.set(Math.abs(l), (freq.get(Math.abs(l)) || 0) + 1);
+          let best = 0, bf = -1; for (const [v, f] of freq) if (f > bf) { bf = f; best = v; }
+          const rest = comp.vars.filter((v) => v !== best);
+          const parts = [];
+          for (const val of [best, -best]) {
+            const sub = []; let bad = false;
+            for (const cl of comp.cls) { if (cl.includes(val)) continue; const nc = cl.filter((l) => l !== -val); if (!nc.length) { bad = true; break; } sub.push(nc); }
+            ev.push({ d, k: 'branch', lit: val, path: path.concat([val]), f: bad ? null : sub });
+            if (bad) { ev.push({ d: d + 1, k: 'conflict', path: path.concat([val]), f: null }); parts.push(0n); }
+            else parts.push(count(sub, rest, d + 1, path.concat([val])));
+          }
+          r = parts[0] + parts[1];
+          ev.push({ d, k: 'sum', v: best, a: parts[0], b: parts[1], val: r, path, f: comp.cls, stored: useCache });
+          if (useCache) cache.set(key, r);
+        }
+        factors.push(r);
+        total *= r;
+        if (r === 0n) break;
+      }
+      if (factors.length > 1) ev.push({ d, k: 'prod', factors, val: total, path, f: cls });
+      return total;
+    }
+    const vars = []; for (let v = 1; v <= cnf.nvars; v++) vars.push(v);
+    ev.push({ d: 0, k: 'start', path: [], f: cnf.clauses });
+    const n = count(cnf.clauses, vars, 0, []);
+    ev.push({ d: 0, k: 'done', val: n, path: [], f: [] });
+    return ev;
+  }
+  const TAG = { start: 'START', prop: 'UNIT', branch: 'BRANCH', split: 'SPLIT', hit: 'CACHE', conflict: '✖ 0', leaf: 'LEAF', sum: 'SUM', prod: 'PRODUCT', done: 'TOTAL' };
+  function text(e) {
+    switch (e.k) {
+      case 'start': return t(`Fórmula inicial: ${cnf.clauses.length} cláusulas sobre ${cnf.nvars} variables.`, `Initial formula: ${cnf.clauses.length} clauses over ${cnf.nvars} variables.`);
+      case 'prop': return t('Propagación unitaria: ', 'Unit propagation: ') + e.lits.map(nm).join(', ');
+      case 'branch': return t('Decidir ', 'Decide ') + `${vn(Math.abs(e.lit))} = ${e.lit > 0 ? 1 : 0}`;
+      case 'split': return (e.comps.length > 1 ? t(`${e.comps.length} componentes independientes: `, `${e.comps.length} independent components: `) + e.comps.map(set).join(' × ') : t('Un componente: ', 'One component: ') + set(e.comps[0])) + (e.loose.length ? t(` · sueltas ${set(e.loose)} → ×2^${e.loose.length}`, ` · loose ${set(e.loose)} → ×2^${e.loose.length}`) : '');
+      case 'hit': return t(`Caché: ${set(e.vars)} ya resuelto → ${e.val}`, `Cache: ${set(e.vars)} already solved → ${e.val}`);
+      case 'conflict': return t('Conflicto: una cláusula queda vacía → 0', 'Conflict: a clause becomes empty → 0');
+      case 'leaf': return e.vars.length ? t(`Sin cláusulas; libres ${set(e.vars)} → 2^${e.vars.length} = ${e.val}`, `No clauses left; free ${set(e.vars)} → 2^${e.vars.length} = ${e.val}`) : t('Sin cláusulas ni variables libres → 1', 'No clauses and no free variables → 1');
+      case 'sum': return `${vn(e.v)}: ${e.a} + ${e.b} = ${e.val}` + (e.stored ? t(' (a la caché)', ' (cached)') : '');
+      case 'prod': return t('Producto: ', 'Product: ') + e.factors.join(' × ') + ` = ${e.val}`;
+      case 'done': return t(`${e.val} configuraciones válidas.`, `${e.val} valid configurations.`);
+    }
+  }
+  function explain(e) {
+    switch (e.k) {
+      case 'start': return t('La CNF que genera el motor: una cláusula para la raíz, una por cada relación hijo→padre, las del grupo alternative y or, y una por restricción.', 'The CNF produced by the engine: one clause for the root, one per child→parent relation, those of the alternative and or groups, and one per constraint.');
+      case 'prop': return t('Estas cláusulas tenían un único literal libre, así que su valor es forzoso. No cuesta ninguna rama.', 'These clauses had a single free literal, so their value is forced. It costs no branch at all.');
+      case 'branch': return t('Ningún literal es forzoso: el contador elige la variable que aparece en más cláusulas y explora los dos valores. El conteo del nodo será la suma de ambas ramas.', 'No literal is forced: the counter picks the variable that occurs in most clauses and explores both values. The node\'s count will be the sum of both branches.');
+      case 'split': return t('Las cláusulas restantes no comparten variables entre grupos: cada grupo se cuenta por separado y los resultados se multiplican. Las variables que no aparecen en ninguna cláusula aportan un factor 2 cada una.', 'The remaining clauses share no variables across groups: each group is counted separately and the results multiply. Variables that occur in no clause contribute a factor 2 each.');
+      case 'hit': return t('Este mismo conjunto de cláusulas ya se contó en otra rama. La caché devuelve el resultado sin volver a buscar: en modelos grandes esto ahorra órdenes de magnitud.', 'This very set of clauses was already counted in another branch. The cache returns the result without searching again: on big models this saves orders of magnitude.');
+      case 'conflict': return t('La asignación contradice alguna cláusula: esta rama no contiene ninguna configuración válida.', 'The assignment contradicts some clause: this branch contains no valid configuration.');
+      case 'leaf': return t('Todas las cláusulas están satisfechas. Cada variable aún libre puede valer 0 o 1, así que la rama vale 2^k.', 'Every clause is satisfied. Each still-free variable can be 0 or 1, so the branch is worth 2^k.');
+      case 'sum': return t('Las dos ramas son disjuntas (en una la variable vale 1, en la otra 0): sus conteos se suman.', 'The two branches are disjoint (the variable is 1 in one and 0 in the other): their counts add up.');
+      case 'prod': return t('Componentes independientes: cualquier solución de uno se combina con cualquiera del otro, así que se multiplican.', 'Independent components: any solution of one combines with any solution of the other, so they multiply.');
+      case 'done': return t('Coincide con el número que muestra cualquier laboratorio del curso para este modelo. Prueba a desactivar la caché y compara el número de ramas.', 'It matches the number any lab in this course shows for this model. Try switching off the cache and compare the number of branches.');
+    }
+  }
+  let ev = run(true), i = 0, timer = null;
+  const log = $('log');
+  function build() {
+    log.innerHTML = ev.map((e, j) => `<div class="k-${e.k}" data-j="${j}" style="padding-left:${6 + e.d * 18}px"><span class="tg">${TAG[e.k]}</span> ${LearnUVL.esc(text(e))}</div>`).join('');
+    show();
+  }
+  function show() {
+    const e = ev[i];
+    log.querySelectorAll('div').forEach((d, j) => { d.classList.toggle('future', j > i); d.classList.toggle('cur', j === i); });
+    const cur = log.querySelector('.cur');
+    if (cur) { const top = cur.offsetTop - log.clientHeight / 2; log.scrollTop = Math.max(0, top); }
+    $('path').innerHTML = e.path.length ? e.path.map(lit).join('') : `<span class="mute">${t('(vacía)', '(empty)')}</span>`;
+    $('cls').innerHTML = e.f === null ? `<span style="color:var(--red)">${t('✖ conflicto', '✖ conflict')}</span>` : e.f.length ? e.f.map((c) => `<span class="cls">(${LearnUVL.esc(c.map(nm).join(' ∨ '))})</span>`).join('') : `<span class="mute">${t('ninguna: todas satisfechas', 'none: all satisfied')}</span>`;
+    $('explain').textContent = explain(e);
+    $('pos').textContent = `${i + 1} / ${ev.length}`;
+    const upto = ev.slice(0, i + 1), c = (k) => upto.filter((x) => x.k === k).length;
+    const units = upto.filter((x) => x.k === 'prop').reduce((s, x) => s + x.lits.length, 0);
+    $('stats').innerHTML = `<span>${t('ramas', 'branches')} <b>${c('branch')}</b></span><span>${t('literales propagados', 'propagated literals')} <b>${units}</b></span><span>${t('divisiones', 'splits')} <b>${upto.filter((x) => x.k === 'split' && x.comps.length > 1).length}</b></span><span>${t('aciertos de caché', 'cache hits')} <b>${c('hit')}</b></span><span>${t('conflictos', 'conflicts')} <b>${c('conflict')}</b></span>`;
+  }
+  const go = (j) => { i = Math.max(0, Math.min(ev.length - 1, j)); show(); };
+  const stop = () => { clearInterval(timer); timer = null; box.querySelector('[data-a=play]').classList.remove('ok'); };
+  box.querySelector('[data-a=first]').onclick = () => { stop(); go(0); };
+  box.querySelector('[data-a=prev]').onclick = () => { stop(); go(i - 1); };
+  box.querySelector('[data-a=next]').onclick = () => { stop(); go(i + 1); };
+  box.querySelector('[data-a=last]').onclick = () => { stop(); go(ev.length - 1); };
+  box.querySelector('[data-a=play]').onclick = (b) => {
+    if (timer) return stop();
+    if (i >= ev.length - 1) go(0);
+    box.querySelector('[data-a=play]').classList.add('ok');
+    timer = setInterval(() => { if (i >= ev.length - 1) stop(); else go(i + 1); }, 1100);
+  };
+  box.querySelector('[data-a=cache]').onchange = (x) => { stop(); ev = run(x.target.checked); i = 0; build(); };
+  document.addEventListener('langchange', build);
+  build();
+})();
+</script>
+<div class="tip"><p><span class="es">Desactiva la caché: el resultado sigue siendo 20, pero aparece una decisión más (dos ramas más), porque el subproblema <code>{Cloud, Sync}</code> se vuelve a explorar. En este modelo de juguete es una decisión; en un modelo industrial la diferencia entre tener caché o no es la diferencia entre 0,3 segundos y no terminar nunca.</span><span class="en">Switch the cache off: the result is still 20, but one more decision (two more branches) appears, because the subproblem <code>{Cloud, Sync}</code> is explored again. In this toy model it is one decision; in an industrial model the difference between caching and not caching is the difference between 0.3 seconds and never finishing.</span></p></div>
+<p><span class="es">La multiplicación de componentes la puedes comprobar a mano en cualquier laboratorio: dos subárboles sin restricciones entre ellos multiplican sus conteos. Aquí, 3 motores × 7 combinaciones de extras × 2 (techo solar sí/no) = 42. Añade una restricción que una dos subárboles y verás que el producto deja de valer.</span><span class="en">You can check component multiplication by hand in any lab: two subtrees with no constraints between them multiply their counts. Here, 3 engines × 7 combinations of extras × 2 (sunroof yes/no) = 42. Add a constraint that ties two subtrees together and watch the product stop working.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,cnf" data-height="300" data-title-es="Componentes que se multiplican" data-title-en="Components that multiply">
+features
+    Car
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+            Extras
+                or
+                    Heating
+                    Navigation
+                    Camera
+        optional
+            Sunroof
+// try adding: constraints / Electric => !Heating
+</script>
+
+<h2 id="compile"><span class="es">Compilación de conocimiento: d-DNNF</span><span class="en">Knowledge compilation: d-DNNF</span></h2>
+<p><span class="es">Un contador DPLL responde a <em>una</em> pregunta. Pero un configurador necesita miles: tras cada clic, el conteo total y el conteo de cada feature. Repetir la búsqueda cada vez es caro. La idea de la <b>compilación de conocimiento</b> (Darwiche y Marquis, <i>A knowledge compilation map</i>, 2002) es pagar una vez una traducción costosa a un lenguaje en el que las consultas sean baratas: <em>compilar una vez, consultar muchas</em>.</span><span class="en">A DPLL counter answers <em>one</em> question. But a configurator needs thousands: after every click, the total count and the count of every feature. Repeating the search each time is expensive. The idea of <b>knowledge compilation</b> (Darwiche and Marquis, <i>A knowledge compilation map</i>, 2002) is to pay once for an expensive translation into a language where queries are cheap: <em>compile once, query many times</em>.</span></p>
+<p><span class="es">Uno de esos lenguajes es <b>d-DNNF</b> (Darwiche, 2001). Una fórmula en <b>NNF</b> (forma normal de negación) es un circuito de puertas AND y OR cuyas hojas son literales (<i>x</i> o ¬<i>x</i>) o constantes. Al circuito se le exigen tres propiedades:</span><span class="en">One of those languages is <b>d-DNNF</b> (Darwiche, 2001). A formula in <b>NNF</b> (negation normal form) is a circuit of AND and OR gates whose leaves are literals (<i>x</i> or ¬<i>x</i>) or constants. Three properties are required of the circuit:</span></p>
+<table>
+<tr><th><span class="es">Propiedad</span><span class="en">Property</span></th><th><span class="es">Definición</span><span class="en">Definition</span></th><th><span class="es">Permite</span><span class="en">Enables</span></th></tr>
+<tr><td><b><span class="es">Decomponibilidad</span><span class="en">Decomposability</span></b> (D)</td><td><span class="es">Los hijos de cada AND no comparten variables.</span><span class="en">The children of each AND share no variables.</span></td><td><span class="es">#(A ∧ B) = #A · #B</span><span class="en">#(A ∧ B) = #A · #B</span></td></tr>
+<tr><td><b><span class="es">Determinismo</span><span class="en">Determinism</span></b> (d)</td><td><span class="es">Los hijos de cada OR son mutuamente excluyentes: ninguna asignación satisface dos a la vez.</span><span class="en">The children of each OR are mutually exclusive: no assignment satisfies two of them.</span></td><td><span class="es">#(A ∨ B) = #A + #B</span><span class="en">#(A ∨ B) = #A + #B</span></td></tr>
+<tr><td><b><span class="es">Suavidad</span><span class="en">Smoothness</span></b> (s)</td><td><span class="es">Todos los hijos de cada OR mencionan exactamente las mismas variables.</span><span class="en">All the children of each OR mention exactly the same variables.</span></td><td><span class="es">Contar sin corregir por variables ausentes (si no, se multiplica por 2 por cada variable que falta en una rama).</span><span class="en">Counting without correcting for missing variables (otherwise multiply by 2 for each variable missing from a branch).</span></td></tr>
+</table>
+<p><span class="es">¿De dónde sale un d-DNNF? De la propia búsqueda: la <b>traza de un DPLL exhaustivo con componentes es un circuito d-DNNF</b>. Cada decisión sobre <i>x</i> es un OR entre (<i>x</i> ∧ rama1) y (¬<i>x</i> ∧ rama0), determinista por construcción; cada división en componentes es un AND decomponible por construcción; y cada acierto de caché es una arista que reutiliza un nodo ya construido, por eso el resultado es un grafo dirigido acíclico y no un árbol. Este subconjunto se llama <i>decision-DNNF</i>, y es lo que producen compiladores como c2d (Darwiche, 2004), Dsharp y d4 (Lagniez y Marquis, 2017)… y countless.</span><span class="en">Where does a d-DNNF come from? From the search itself: the <b>trace of an exhaustive DPLL with components is a d-DNNF circuit</b>. Each decision on <i>x</i> is an OR between (<i>x</i> ∧ branch1) and (¬<i>x</i> ∧ branch0), deterministic by construction; each split into components is a decomposable AND by construction; and each cache hit is an edge that reuses an already built node, which is why the result is a directed acyclic graph and not a tree. This subset is called <i>decision-DNNF</i>, and it is what compilers such as c2d (Darwiche, 2004), Dsharp and d4 (Lagniez and Marquis, 2017) produce… and countless.</span></p>
+
+<h3><span class="es">Un circuito que puedes tocar</span><span class="en">A circuit you can touch</span></h3>
+<p><span class="es">Modelo de juguete: un café (raíz) con leche, azúcar y nata opcionales, y la restricción <code>Cream =&gt; Milk</code>. Tiene 6 configuraciones. Debajo está su d-DNNF: los círculos <b style="color:var(--violet)">∧</b> son productos, los <b style="color:var(--orange)">∨</b> son sumas (cada uno decide una variable), las cajas son literales. El número dorado junto a cada nodo es su conteo, calculado de abajo arriba.</span><span class="en">Toy model: a coffee (root) with optional milk, sugar and cream, and the constraint <code>Cream =&gt; Milk</code>. It has 6 configurations. Below is its d-DNNF: <b style="color:var(--violet)">∧</b> circles are products, <b style="color:var(--orange)">∨</b> circles are sums (each one decides a variable), boxes are literals. The gold number next to each node is its count, computed bottom-up.</span></p>
+<pre class="code uvl">
+features
+    Coffee
+        optional
+            Milk
+            Sugar
+            Cream
+constraints
+    Cream => Milk
+</pre>
+<ul>
+<li><span class="es"><b>Haz clic en una hoja</b> para condicionar: <code>Milk</code> fuerza la leche, <code>¬Milk</code> la prohíbe (las hojas que la contradicen pasan a valer 0). Vuelve a hacer clic para liberarla. Observa cómo los conteos se recalculan nivel a nivel.</span><span class="en"><b>Click a leaf</b> to condition: <code>Milk</code> forces milk, <code>¬Milk</code> forbids it (the leaves that contradict it become 0). Click again to release it. Watch the counts recompute level by level.</span></li>
+<li><span class="es"><b>Muestrear</b> recorre el circuito de arriba abajo: en cada AND visita todos los hijos y en cada OR elige un hijo con probabilidad proporcional a su conteo.</span><span class="en"><b>Sample</b> walks the circuit top-down: at every AND it visits all children and at every OR it picks one child with probability proportional to its count.</span></li>
+</ul>
+<div class="step-viz" id="ddnnf">
+  <div class="wbar">
+    <button class="btn primary" data-a="sample"><span class="es">🎲 Muestrear</span><span class="en">🎲 Sample</span></button>
+    <button class="btn" data-a="many"><span class="es">Muestrear 6.000 veces</span><span class="en">Sample 6,000 times</span></button>
+    <button class="btn" data-a="reset">↺ <span class="es">Liberar todo</span><span class="en">Release all</span></button>
+    <span class="sp"></span>
+    <span><span class="es">Conteo en la raíz</span><span class="en">Count at the root</span>: <b class="bignum" data-o="root">6</b></span>
+  </div>
+  <div data-o="svg"></div>
+  <div class="explain" data-o="msg"></div>
+  <div class="two" style="margin-top:12px">
+    <div>
+      <h4 style="margin:.2em 0"><span class="es">Conteo de cada feature (derivadas)</span><span class="en">Count of every feature (derivatives)</span></h4>
+      <div data-o="feat"></div>
+    </div>
+    <div>
+      <h4 style="margin:.2em 0"><span class="es">Histograma de muestras</span><span class="en">Sample histogram</span></h4>
+      <div class="histo" data-o="histo"></div>
+      <div class="histo-l" data-o="histol"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('ddnnf');
+  const $ = (k) => box.querySelector(`[data-o=${k}]`);
+  const t = (a, b) => (document.documentElement.dataset.lang === 'es' ? a : b);
+  const VARS = ['Coffee', 'Milk', 'Sugar', 'Cream'];
+  // nodes: leaves carry {v, pos}; gates carry children. Listed bottom-up (topological order).
+  const N = {
+    cof: { t: 'leaf', v: 'Coffee', pos: true, x: 110, y: 120 },
+    s: { t: 'leaf', v: 'Sugar', pos: true, x: 150, y: 350 },
+    ns: { t: 'leaf', v: 'Sugar', pos: false, x: 245, y: 350 },
+    m: { t: 'leaf', v: 'Milk', pos: true, x: 350, y: 350 },
+    c: { t: 'leaf', v: 'Cream', pos: true, x: 455, y: 350 },
+    nc: { t: 'leaf', v: 'Cream', pos: false, x: 580, y: 350 },
+    nm: { t: 'leaf', v: 'Milk', pos: false, x: 690, y: 350 },
+    o1: { t: 'or', ch: ['s', 'ns'], x: 198, y: 215, dec: 'Sugar', lvl: 1 },
+    o2: { t: 'or', ch: ['c', 'nc'], x: 517, y: 265, dec: 'Cream', lvl: 1 },
+    a1: { t: 'and', ch: ['m', 'o2'], x: 430, y: 185, lvl: 2 },
+    a2: { t: 'and', ch: ['nm', 'nc'], x: 655, y: 215, lvl: 2 },
+    o3: { t: 'or', ch: ['a1', 'a2'], x: 545, y: 110, dec: 'Milk', lvl: 3 },
+    root: { t: 'and', ch: ['cof', 'o1', 'o3'], x: 330, y: 40, lvl: 4 },
+  };
+  const ORDER = Object.keys(N);
+  const cond = {}; // var -> true/false
+  let val = {}, der = {}, taken = new Set(), hist = null;
+  const lbl = (n) => (n.pos ? '' : '¬') + n.v;
+  // SVG
+  let svg = '<svg viewBox="0 0 750 385" role="img" aria-label="d-DNNF">';
+  for (const id of ORDER) for (const c of N[id].ch || []) svg += `<line class="edge" data-e="${id}-${c}" x1="${N[id].x}" y1="${N[id].y}" x2="${N[c].x}" y2="${N[c].y}"/>`;
+  for (const id of ORDER) {
+    const n = N[id];
+    if (n.t === 'leaf') {
+      const w = lbl(n).length * 9 + 18;
+      svg += `<g class="node leaf" data-n="${id}"><rect x="${n.x - w / 2}" y="${n.y - 15}" width="${w}" height="30" rx="8"/><text class="lbl" x="${n.x}" y="${n.y + 1}">${lbl(n)}</text><text class="cnt" x="${n.x}" y="${n.y + 27}" data-c="${id}"></text></g>`;
+    } else {
+      svg += `<g class="node ${n.t}" data-n="${id}"><circle cx="${n.x}" cy="${n.y}" r="17"/><text class="lbl" x="${n.x}" y="${n.y + 1}">${n.t === 'and' ? '∧' : '∨'}</text><text class="cnt" x="${n.x + 30}" y="${n.y - 14}" data-c="${id}"></text>${n.dec ? `<text class="dec" x="${n.x - 34}" y="${n.y - 18}">${n.dec}?</text>` : ''}</g>`;
+    }
+  }
+  svg += '</svg>';
+  $('svg').innerHTML = svg;
+  const S = $('svg');
+  function evaluate() {
+    val = {};
+    for (const id of ORDER) {
+      const n = N[id];
+      if (n.t === 'leaf') val[id] = cond[n.v] === undefined || cond[n.v] === n.pos ? 1 : 0;
+      else if (n.t === 'and') val[id] = n.ch.reduce((p, c) => p * val[c], 1);
+      else val[id] = n.ch.reduce((p, c) => p + val[c], 0);
+    }
+    // top-down pass: partial derivative of the root count w.r.t. each node
+    der = Object.fromEntries(ORDER.map((k) => [k, 0])); der.root = 1;
+    for (const id of [...ORDER].reverse()) {
+      const n = N[id];
+      if (n.t === 'or') n.ch.forEach((c) => (der[c] += der[id]));
+      if (n.t === 'and') n.ch.forEach((c) => (der[c] += der[id] * n.ch.filter((o) => o !== c).reduce((p, o) => p * val[o], 1)));
+    }
+  }
+  let anim = [];
+  function paint(animate) {
+    anim.forEach(clearTimeout); anim = [];
+    const set = (id) => {
+      const el = S.querySelector(`[data-c=${id}]`); el.textContent = val[id];
+      el.classList.add('flash'); anim.push(setTimeout(() => el.classList.remove('flash'), 350));
+      S.querySelector(`[data-n=${id}]`).classList.toggle('zero', val[id] === 0);
+    };
+    for (const id of ORDER) {
+      const n = N[id];
+      S.querySelector(`[data-n=${id}]`).classList.toggle('forced', n.t === 'leaf' && cond[n.v] === n.pos);
+      if (!animate) { set(id); continue; }
+      S.querySelector(`[data-c=${id}]`).textContent = '·';
+      anim.push(setTimeout(() => set(id), (n.lvl || 0) * 380));
+    }
+    anim.push(setTimeout(() => ($('root').textContent = val.root), animate ? 4 * 380 : 0));
+    S.querySelectorAll('.taken').forEach((e) => e.classList.remove('taken'));
+    for (const k of taken) { const e = S.querySelector(`[data-e="${k}"]`) || S.querySelector(`[data-n="${k}"]`); if (e) e.classList.add('taken'); }
+    // per-feature counts from derivatives: #(F) = val(leaf F) * d root / d leaf
+    $('feat').innerHTML = '<table style="width:100%;font:13px var(--mono)"><tr><th>feature</th><th>#</th><th>%</th></tr>' + VARS.map((v) => {
+      const id = ORDER.find((k) => N[k].t === 'leaf' && N[k].v === v && N[k].pos);
+      const c = val[id] * der[id];
+      return `<tr><td>${v}</td><td>${c} / ${val.root}</td><td>${val.root ? (100 * c / val.root).toFixed(1) : '—'}%</td></tr>`;
+    }).join('') + '</table>';
+    drawHist();
+  }
+  function msgDefault() {
+    const cs = Object.entries(cond).map(([k, v]) => (v ? '' : '¬') + k);
+    $('msg').textContent = cs.length
+      ? t(`Condicionado a ${cs.join(', ')}: las hojas contrarias valen 0 y una sola pasada de abajo arriba da ${val.root} configuraciones. No ha hecho falta volver a compilar ni buscar.`, `Conditioned on ${cs.join(', ')}: the contradicting leaves are worth 0 and a single bottom-up pass gives ${val.root} configurations. No recompiling or searching was needed.`)
+      : t('Sin condiciones: cada hoja vale 1; los OR suman, los AND multiplican. Raíz = 1 × (1+1) × (2+1) = 6.', 'No conditions: every leaf is worth 1; ORs add, ANDs multiply. Root = 1 × (1+1) × (2+1) = 6.');
+  }
+  function sample() {
+    const lits = [], tk = new Set();
+    const walk = (id) => {
+      const n = N[id]; tk.add(id);
+      if (n.t === 'leaf') { lits.push(n); return; }
+      if (n.t === 'and') { n.ch.forEach((c) => { tk.add(id + '-' + c); walk(c); }); return; }
+      let r = Math.random() * val[id];
+      for (const c of n.ch) { if (r < val[c]) { tk.add(id + '-' + c); walk(c); return; } r -= val[c]; }
+    };
+    if (val.root) walk('root');
+    return { lits, tk };
+  }
+  const cfgName = (lits) => lits.filter((l) => l.pos && l.v !== 'Coffee').map((l) => l.v[0]).sort().join('') || '∅';
+  function drawHist() {
+    if (!hist) { $('histo').innerHTML = ''; $('histol').innerHTML = `<span>${t('pulsa «Muestrear 6.000 veces»', 'press "Sample 6,000 times"')}</span>`; return; }
+    const keys = Object.keys(hist).sort(), max = Math.max(...Object.values(hist));
+    $('histo').innerHTML = keys.map((k) => `<div style="height:${(80 * hist[k] / max).toFixed(0)}px"><small>${hist[k]}</small></div>`).join('');
+    $('histol').innerHTML = keys.map((k) => `<span>${k}</span>`).join('');
+  }
+  S.querySelectorAll('.node.leaf').forEach((g) => (g.onclick = () => {
+    const n = N[g.dataset.n];
+    if (cond[n.v] === n.pos) delete cond[n.v]; else cond[n.v] = n.pos;
+    taken = new Set(); hist = null; evaluate(); paint(true); msgDefault();
+  }));
+  box.querySelector('[data-a=sample]').onclick = () => {
+    const s = sample(); taken = s.tk; paint(false);
+    $('msg').textContent = val.root ? t(`Muestra: {${s.lits.filter((l) => l.pos).map((l) => l.v).join(', ')}}. Cada una de las ${val.root} configuraciones tiene probabilidad exactamente 1/${val.root}.`, `Sample: {${s.lits.filter((l) => l.pos).map((l) => l.v).join(', ')}}. Each of the ${val.root} configurations has probability exactly 1/${val.root}.`) : t('No hay configuraciones bajo estas condiciones.', 'There are no configurations under these conditions.');
+  };
+  box.querySelector('[data-a=many]').onclick = () => {
+    hist = {}; if (!val.root) { paint(false); return; }
+    for (let k = 0; k < 6000; k++) { const s = sample(); const key = cfgName(s.lits); hist[key] = (hist[key] || 0) + 1; }
+    taken = new Set(); paint(false);
+    $('msg').textContent = t(`6.000 muestras repartidas entre ${Object.keys(hist).length} configuraciones (M = Milk, S = Sugar, C = Cream): todas salen con la misma frecuencia, ≈ ${Math.round(6000 / val.root)} cada una.`, `6,000 samples spread over ${Object.keys(hist).length} configurations (M = Milk, S = Sugar, C = Cream): they all come out equally often, ≈ ${Math.round(6000 / val.root)} each.`);
+  };
+  box.querySelector('[data-a=reset]').onclick = () => { for (const k in cond) delete cond[k]; taken = new Set(); hist = null; evaluate(); paint(true); msgDefault(); };
+  document.addEventListener('langchange', () => { paint(false); msgDefault(); });
+  evaluate(); paint(false); msgDefault();
+})();
+</script>
+
+<h3><span class="es">Por qué contar en un d-DNNF es lineal</span><span class="en">Why counting on a d-DNNF is linear</span></h3>
+<p><span class="es">Dale a cada hoja el valor 1 (o 0 si un condicionamiento la contradice), a cada AND el producto de sus hijos y a cada OR la suma. Por decomponibilidad, el producto cuenta bien las combinaciones de partes independientes; por determinismo, la suma no cuenta nada dos veces; por suavidad, cada rama de un OR habla de las mismas variables. Cada nodo y cada arista se visitan <b>una vez</b>: el coste es lineal en el tamaño del circuito, aunque el número resultante tenga 1.535 dígitos (con aritmética de precisión arbitraria). El circuito de <i>Automotive #2</i> tiene 18.573 nodos y 39.041 aristas: unas decenas de miles de operaciones por consulta.</span><span class="en">Give every leaf the value 1 (or 0 if a conditioning contradicts it), every AND the product of its children and every OR the sum. By decomposability the product correctly counts combinations of independent parts; by determinism the sum counts nothing twice; by smoothness every branch of an OR talks about the same variables. Each node and each edge is visited <b>once</b>: the cost is linear in the size of the circuit, even if the resulting number has 1,535 digits (with arbitrary-precision arithmetic). The circuit of <i>Automotive #2</i> has 18,573 nodes and 39,041 edges: a few tens of thousands of operations per query.</span></p>
+<table>
+<tr><th><span class="es">Consulta</span><span class="en">Query</span></th><th><span class="es">Cómo se hace sobre el circuito</span><span class="en">How it is done on the circuit</span></th><th><span class="es">Coste</span><span class="en">Cost</span></th></tr>
+<tr><td><span class="es">Contar</span><span class="en">Count</span></td><td><span class="es">Pasada de abajo arriba: hojas 1, AND producto, OR suma.</span><span class="en">Bottom-up pass: leaves 1, AND product, OR sum.</span></td><td>O(|C|)</td></tr>
+<tr><td><span class="es">Condicionar</span><span class="en">Condition</span></td><td><span class="es">Poner a 0 las hojas que contradicen las decisiones y volver a contar.</span><span class="en">Set the leaves that contradict the choices to 0 and count again.</span></td><td>O(|C|)</td></tr>
+<tr><td><span class="es">Conteo de <em>todas</em> las features</span><span class="en">Count of <em>every</em> feature</span></td><td><span class="es">Una pasada más, de arriba abajo, que calcula la derivada parcial de la raíz respecto a cada nodo (Darwiche, 2003): #(F) = valor(hoja F) × ∂raíz/∂hoja F.</span><span class="en">One more top-down pass computing the partial derivative of the root with respect to every node (Darwiche, 2003): #(F) = value(leaf F) × ∂root/∂leaf F.</span></td><td>O(|C|)</td></tr>
+<tr><td><span class="es">Core, muertas, % de cada feature</span><span class="en">Core, dead, share of every feature</span></td><td><span class="es">Comparar #(F) con 0 y con el total.</span><span class="en">Compare #(F) with 0 and with the total.</span></td><td>O(|C|)</td></tr>
+<tr><td><span class="es">Muestra uniforme</span><span class="en">Uniform sample</span></td><td><span class="es">Bajar desde la raíz: AND visita todos, OR elige hijo con probabilidad conteo(hijo)/conteo(nodo).</span><span class="en">Walk down from the root: AND visits all, OR picks a child with probability count(child)/count(node).</span></td><td><span class="es">O(|C|) por muestra</span><span class="en">O(|C|) per sample</span></td></tr>
+</table>
+<p><span class="es">¿Por qué el muestreo es uniforme? Porque la probabilidad de acabar en una configuración concreta es el producto de las elecciones hechas en cada OR del camino, y esas fracciones se telescopan: conteo(hijo)/conteo(padre) × conteo(nieto)/conteo(hijo) × … = 1/conteo(raíz). Todas las configuraciones salen con probabilidad 1/#FM. Compruébalo con el histograma del circuito de arriba.</span><span class="en">Why is sampling uniform? Because the probability of ending up at a particular configuration is the product of the choices made at each OR along the way, and those fractions telescope: count(child)/count(parent) × count(grandchild)/count(child) × … = 1/count(root). Every configuration comes out with probability 1/#FM. Check it with the histogram of the circuit above.</span></p>
+<p><span class="es">Y las derivadas: si ves el circuito como un polinomio en las variables de las hojas, la derivada de la raíz respecto a la hoja <i>F</i> cuenta cuántas configuraciones «pasan» por esa hoja. En el café, ∂raíz/∂Milk = 2 (las dos opciones de nata dentro de la rama con leche) × 2 (azúcar) = 4, y por eso la tabla dice 4 / 6 para <i>Milk</i>. Así countless calcula el porcentaje de miles de features con dos pasadas en vez de con miles de conteos. El motor docente de este curso, más sencillo, hace un conteo por feature: mismo resultado, más lento.</span><span class="en">And the derivatives: if you view the circuit as a polynomial in the leaf variables, the derivative of the root with respect to leaf <i>F</i> counts how many configurations "go through" that leaf. In the coffee, ∂root/∂Milk = 2 (the two cream options in the milk branch) × 2 (sugar) = 4, which is why the table says 4 / 6 for <i>Milk</i>. That is how countless computes the share of thousands of features with two passes instead of thousands of counts. This course's simpler teaching engine does one count per feature: same result, slower.</span></p>
+<div class="note"><p><span class="es">d-DNNF no es el único lenguaje compilado. Los <b>BDD</b> ordenados (OBDD) también cuentan en tiempo lineal y se usaron mucho en análisis de modelos de features, pero exigen un orden global de variables y pueden ser exponencialmente más grandes; los <b>SDD</b> están en medio. El «mapa de compilación» de Darwiche y Marquis compara qué consultas y transformaciones admite cada lenguaje y a qué coste.</span><span class="en">d-DNNF is not the only compiled language. Ordered <b>BDDs</b> (OBDDs) also count in linear time and were widely used in feature-model analysis, but they require a global variable order and can be exponentially larger; <b>SDDs</b> sit in between. Darwiche and Marquis's "compilation map" compares which queries and transformations each language supports and at what cost.</span></p></div>
+
+<h2 id="impact"><span class="es">El impacto de una decisión</span><span class="en">The impact of a decision</span></h2>
+<p><span class="es">Con conteos baratos se puede medir cuánto «pesa» cada decisión. Si el modelo tiene <i>N</i> configuraciones y <i>N</i><sub>F</sub> contienen la feature <i>F</i>, elegir <i>F</i> divide el espacio por <i>N</i>/<i>N</i><sub>F</sub>, y descartarla lo divide por <i>N</i>/(<i>N</i> − <i>N</i><sub>F</sub>). Una feature presente en el 50 % de las configuraciones parte el espacio en dos mitades; una presente en el 20 % es una decisión «cara» si la eliges y «barata» si la descartas.</span><span class="en">With cheap counts you can measure how much each decision "weighs". If the model has <i>N</i> configurations and <i>N</i><sub>F</sub> contain feature <i>F</i>, choosing <i>F</i> divides the space by <i>N</i>/<i>N</i><sub>F</sub>, and ruling it out divides it by <i>N</i>/(<i>N</i> − <i>N</i><sub>F</sub>). A feature present in 50% of the configurations cuts the space in two halves; one present in 20% is an "expensive" decision if you choose it and a "cheap" one if you rule it out.</span></p>
+<p><span class="es">A la izquierda, una <b>galaxia</b> en miniatura del coche del curso, inspirada en la de countless: cada estrella es una configuración válida muestreada uniformemente; el <b>brazo</b> es la combinación de las tres features que parten el espacio de forma más equilibrada y la <b>distancia al centro</b> es el número de features seleccionadas. A la derecha, el porcentaje de cada feature y lo que queda si la eliges (✔) o la descartas (✖). Decide y mira cómo colapsa el universo: las features que se vuelven obligatorias se marcan en dorado y las imposibles se tachan.</span><span class="en">On the left, a miniature <b>galaxy</b> of the course's car, inspired by the one in countless: each star is a valid configuration sampled uniformly; the <b>arm</b> is the combination of the three features that split the space most evenly and the <b>distance from the core</b> is the number of selected features. On the right, the share of each feature and what remains if you choose it (✔) or rule it out (✖). Decide and watch the universe collapse: features that become mandatory are marked in gold and impossible ones are struck out.</span></p>
+<div class="step-viz" id="galaxy">
+  <div class="wbar">
+    <span><span class="es">Configuraciones</span><span class="en">Configurations</span>: <b class="bignum" data-o="count">240</b></span>
+    <span data-o="ratio" style="color:var(--mute);font:600 .9rem var(--mono)"></span>
+    <span class="sp"></span>
+    <button class="btn" data-a="reset">↺ <span class="es">Deshacer decisiones</span><span class="en">Undo choices</span></button>
+  </div>
+  <div class="impact-grid">
+    <div data-o="svg"></div>
+    <div>
+      <div class="irow" style="color:var(--mute);font-weight:700"><span>feature</span><span>%</span><span></span><span>✔</span><span>✖</span></div>
+      <div data-o="rows"></div>
+    </div>
+  </div>
+  <div class="explain" data-o="msg"></div>
+</div>
+<script>
+(function () {
+  const SRC = `namespace Car
+features
+    Car {abstract}
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            Radio
+                or
+                    FM
+                    DAB
+                    Bluetooth
+            "Tow bar"
+        [1..2]
+            Red
+            Blue
+            Green
+constraints
+    Electric => !"Tow bar"
+    (DAB | Bluetooth) => Radio
+`;
+  const box = document.getElementById('galaxy');
+  const $ = (k) => box.querySelector(`[data-o=${k}]`);
+  const t = (a, b) => (document.documentElement.dataset.lang === 'es' ? a : b);
+  const an = new UVL.Analyzer(UVL.load(SRC));
+  const names = an.names;
+  let seed = 7; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const base = an.perFeature();
+  const N0 = base.total;
+  // the three features that split the space most evenly
+  const arms = names.filter((n) => base.per[n] !== N0 && base.per[n] !== 0n).sort((a, b) => Math.abs(Number(base.per[a]) / Number(N0) - 0.5) - Math.abs(Number(base.per[b]) / Number(N0) - 0.5)).slice(0, 3);
+  const stars = an.sample(420, {}, rnd).map((cfg) => {
+    const s = new Set(cfg), arm = arms.reduce((a, f, k) => a + (s.has(f) ? 1 << k : 0), 0);
+    return { s, arm, size: cfg.length };
+  });
+  const minS = Math.min(...stars.map((x) => x.size)), maxS = Math.max(...stars.map((x) => x.size));
+  const W = 420, C = W / 2;
+  const g = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  let svg = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="galaxy">`;
+  stars.forEach((st, k) => {
+    const rr = 26 + 150 * (st.size - minS + rnd() * 0.9) / (maxS - minS + 1);
+    const th = (st.arm / 8) * 2 * Math.PI + rr / 70 + g() * 0.22;
+    st.x = C + rr * Math.cos(th); st.y = C + rr * Math.sin(th);
+    svg += `<circle class="star" data-k="${k}" cx="${st.x.toFixed(1)}" cy="${st.y.toFixed(1)}" r="${(1.3 + rnd() * 1.5).toFixed(1)}" fill="hsl(${st.arm * 45 + 190},85%,${68 + rnd() * 20}%)"/>`;
+  });
+  svg += `<circle cx="${C}" cy="${C}" r="9" fill="#fff6d0" opacity=".9"/><text x="10" y="${W - 12}" fill="#8b98a9" style="font:11px var(--mono)" data-o="armtxt"></text></svg>`;
+  $('svg').innerHTML = svg;
+  const circles = [...box.querySelectorAll('circle.star')];
+  const choices = {};
+  function render() {
+    const rep = an.report(choices);
+    const total = rep.total;
+    $('count').textContent = UVL.prettyBig(total);
+    const nch = Object.keys(choices).length;
+    $('ratio').textContent = nch ? t(`÷ ${(Number(N0) / Number(total)).toFixed(2)} tras ${nch} ${nch > 1 ? 'decisiones' : 'decisión'}`, `÷ ${(Number(N0) / Number(total)).toFixed(2)} after ${nch} ${nch > 1 ? 'choices' : 'choice'}`) : '';
+    circles.forEach((c, k) => { const st = stars[k]; const ok = Object.entries(choices).every(([n, v]) => st.s.has(n) === v); c.style.opacity = ok ? 1 : 0.06; });
+    box.querySelector('[data-o=armtxt]').textContent = t('brazos: ', 'arms: ') + arms.join(' · ');
+    $('rows').innerHTML = names.filter((n) => n !== 'Car').map((n) => {
+      const c1 = rep.per[n], c0 = total - c1, pct = total ? Number(c1 * 10000n / total) / 100 : 0;
+      const cls = (rep.core.includes(n) ? ' core' : '') + (rep.dead.includes(n) ? ' dead' : '') + (choices[n] !== undefined ? ' decided' : '');
+      const btn = (v, c) => (c === 0n || c === total || choices[n] !== undefined ? '<span></span>' : `<button data-f="${LearnUVL.esc(n)}" data-v="${v}">${v ? '✔' : '✖'} ${c}</button>`);
+      return `<div class="irow${cls}"><span class="nm">${LearnUVL.esc(n)}</span><span class="bar"><i style="width:${pct}%"></i></span><span>${pct.toFixed(0)}%</span>${btn(1, c1)}${btn(0, c0)}</div>`;
+    }).join('');
+    $('rows').querySelectorAll('button').forEach((b) => (b.onclick = () => { choices[b.dataset.f] = b.dataset.v === '1'; render(); }));
+    const lit = circles.filter((c) => c.style.opacity === '1').length;
+    $('msg').textContent = nch
+      ? t(`Quedan ${total} de ${N0} configuraciones. De las ${stars.length} estrellas muestreadas siguen encendidas ${lit} (${(100 * lit / stars.length).toFixed(0)} %), muy cerca de ${(100 * Number(total) / Number(N0)).toFixed(0)} %: por eso una muestra uniforme es representativa.`, `${total} of ${N0} configurations remain. Of the ${stars.length} sampled stars, ${lit} are still lit (${(100 * lit / stars.length).toFixed(0)}%), very close to ${(100 * Number(total) / Number(N0)).toFixed(0)}%: that is why a uniform sample is representative.`)
+      : t('Las features al 50 % (FM, DAB, colores…) parten el espacio en dos mitades. Electric está solo en el 20 %: elegirlo divide el espacio por 5.', 'Features at 50% (FM, DAB, colours…) cut the space in two halves. Electric is in only 20%: choosing it divides the space by 5.');
+  }
+  box.querySelector('[data-a=reset]').onclick = () => { for (const k in choices) delete choices[k]; render(); };
+  document.addEventListener('langchange', render);
+  render();
+})();
+</script>
+<p><span class="es">El laboratorio de siempre hace lo mismo sobre el modelo completo y te deja editarlo. Con <code>data-pct</code> cada feature del diagrama muestra el porcentaje de configuraciones que la contienen. Haz clic en <b>Electric</b>: el contador cae de 240 a 48, <b>Tow bar</b> se tacha y los porcentajes se recalculan. Después borra la restricción <code>Electric =&gt; !"Tow bar"</code> y observa cómo sube el número total y el porcentaje de <b>Electric</b>.</span><span class="en">The usual lab does the same on the full model and lets you edit it. With <code>data-pct</code> every feature in the diagram shows the share of configurations that contain it. Click <b>Electric</b>: the counter drops from 240 to 48, <b>Tow bar</b> is struck out and the percentages are recomputed. Then delete the constraint <code>Electric =&gt; !"Tow bar"</code> and watch the total and the share of <b>Electric</b> go up.</span></p>
+<script type="text/uvl" data-lab data-pct data-tabs="diagram,analysis,cnf" data-height="400" data-title-es="Impacto de decisiones (coche del curso)" data-title-en="Decision impact (course car)">
+namespace Car
+features
+    Car {abstract}
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            Radio
+                or
+                    FM
+                    DAB
+                    Bluetooth
+            "Tow bar"
+        [1..2]
+            Red
+            Blue
+            Green
+constraints
+    Electric => !"Tow bar"
+    (DAB | Bluetooth) => Radio
+</script>
+<div class="pro"><p><span class="es"><b>Truco de ingeniero:</b> compara el conteo antes y después de un cambio del modelo en tu CI. Si un pull request que «solo añade una restricción» divide el espacio por 1.000, alguien debería mirarlo. Si lo multiplica por 0, el modelo se ha vuelto vacío.</span><span class="en"><b>Engineer's trick:</b> compare the count before and after a model change in your CI. If a pull request that "only adds a constraint" divides the space by 1,000, someone should look at it. If it multiplies it by 0, the model has become void.</span></p></div>
+
+<h2 id="countless"><span class="es">Conoce countless</span><span class="en">Meet countless</span></h2>
+<p><span class="es"><a href="https://github.com/juaquicar/countless"><b>countless</b></a> es un compilador de conocimiento d-DNNF para modelos de features, escrito en Rust y compilado a WebAssembly. Cuenta <em>exactamente</em> todas las configuraciones válidas de un modelo UVL (o de una CNF en DIMACS), dígito a dígito, y después responde al instante a todo lo que has visto en esta lección. Para una línea de producto de automoción real con 18.616 opciones, la respuesta es un número de <b>1.535 dígitos</b>, calculado en <b>0,3 s</b> en un portátil y en torno a un segundo dentro de una pestaña del navegador.</span><span class="en"><a href="https://github.com/juaquicar/countless"><b>countless</b></a> is a d-DNNF knowledge compiler for feature models, written in Rust and compiled to WebAssembly. It counts <em>exactly</em> every valid configuration of a UVL model (or a DIMACS CNF), every digit, and then instantly answers everything you have seen in this lesson. For a real automotive product line with 18,616 options, the answer is a number with <b>1,535 digits</b>, computed in <b>0.3 s</b> on a laptop and in about a second inside a browser tab.</span></p>
+<div class="cta" style="justify-content:flex-start">
+  <a class="main" href="https://juaquicar.github.io/countless/app/"><span class="es">▶ Abrir la app</span><span class="en">▶ Open the app</span></a>
+  <a href="https://juaquicar.github.io/countless/"><span class="es">Dossier</span><span class="en">Dossier</span></a>
+  <a href="https://github.com/juaquicar/countless"><span class="es">Repositorio</span><span class="en">Repository</span></a>
+</div>
+
+<h3><span class="es">Qué hace</span><span class="en">What it does</span></h3>
+<table>
+<tr><td><b><span class="es">Contar</span><span class="en">Count</span></b></td><td><span class="es">Número exacto de configuraciones válidas (precisión arbitraria; todos los dígitos).</span><span class="en">Exact number of valid configurations (arbitrary precision; every digit).</span></td></tr>
+<tr><td><b><span class="es">Condicionar</span><span class="en">Condition</span></b></td><td><span class="es">Fuerza features a sí o a no y vuelve a contar al instante: cada consulta es una pasada lineal sobre el circuito compilado (milisegundos).</span><span class="en">Force features on or off and recount instantly: each query is one linear pass over the compiled circuit (milliseconds).</span></td></tr>
+<tr><td><b><span class="es">Analizar</span><span class="en">Analyse</span></b></td><td><span class="es">Para <em>todas</em> las features a la vez, cuántas configuraciones las contienen → features core (en todas), muertas (en ninguna) y el porcentaje exacto del resto.</span><span class="en">For <em>every</em> feature at once, how many configurations contain it → core features (in all), dead features (in none), and the exact share of the rest.</span></td></tr>
+<tr><td><b><span class="es">Muestrear</span><span class="en">Sample</span></b></td><td><span class="es">Configuraciones <b>uniformemente al azar</b>: todas las configuraciones válidas tienen exactamente la misma probabilidad. La base de las pruebas sin sesgo.</span><span class="en">Configurations <b>uniformly at random</b>: every valid configuration has exactly the same probability. The basis for unbiased testing.</span></td></tr>
+<tr><td><b><span class="es">Ver</span><span class="en">See</span></b></td><td><span class="es">La app del navegador dibuja el espacio de configuraciones como una galaxia y la colapsa a medida que decides.</span><span class="en">The browser app draws the configuration space as a galaxy and collapses it as you decide.</span></td></tr>
+</table>
+
+<h3><span class="es">El pipeline</span><span class="en">The pipeline</span></h3>
+<div class="flow"><span>model.uvl</span><b>→</b><span>parse</span><b>→</b><span><span class="es">árbol + restricciones</span><span class="en">tree + constraints</span></span><b>→</b><span>CNF</span><b>→</b><span>compile</span><b>→</b><span>d-DNNF</span><b>→</b><span>count · condition · analyse · sample</span></div>
+<ol>
+<li><span class="es"><b>Parse</b>: lee UVL (el formato de flamapy, UVLHub y la comunidad, el que has aprendido en este curso) o CNF en DIMACS.</span><span class="en"><b>Parse</b>: reads UVL (the format of flamapy, UVLHub and the community, the one you learnt in this course) or DIMACS CNF.</span></li>
+<li><span class="es"><b>Encode</b>: el árbol y las restricciones cross-tree pasan a CNF. Toda variable auxiliar queda definida por una equivalencia completa, así que la CNF tiene <em>exactamente</em> tantos modelos como configuraciones el modelo.</span><span class="en"><b>Encode</b>: the tree and the cross-tree constraints become CNF. Every auxiliary variable is defined by a full equivalence, so the CNF has <em>exactly</em> as many models as the feature model has configurations.</span></li>
+<li><span class="es"><b>Compile</b>: DPLL exhaustivo al estilo de sharpSAT y d4: propagación unitaria con <i>watched literals</i>, <b>descomposición dinámica</b> en componentes independientes, <b>caché de componentes</b> y un orden de ramificación obtenido de una <b>eliminación de grado mínimo</b> del grafo primal (ramificar primero en los separadores para que la fórmula se rompa antes). La traza de la búsqueda <em>es</em> un circuito decision-DNNF.</span><span class="en"><b>Compile</b>: exhaustive DPLL search in the style of sharpSAT and d4: unit propagation with watched literals, <b>dynamic decomposition</b> into independent components, <b>component caching</b>, and a branching order from a <b>min-degree elimination</b> of the primal graph (branch on the separators first, so the formula falls apart sooner). The search trace <em>is</em> a decision-DNNF circuit.</span></li>
+<li><span class="es"><b>Query</b>: contar es una pasada de sumas y productos de abajo arriba; los conteos por feature salen de una pasada más de arriba abajo (las derivadas del circuito); el muestreo uniforme baja eligiendo cada rama con probabilidad proporcional a su conteo.</span><span class="en"><b>Query</b>: counting is a bottom-up pass of sums and products; per-feature counts come from one more top-down pass (the circuit's derivatives); uniform sampling walks down choosing each branch with probability proportional to its count.</span></li>
+</ol>
+<p><span class="es">Todo cabe en unas 1.500 líneas de Rust con pocas dependencias (<code>num-bigint</code> para los números grandes). La versión WebAssembly pesa 250 KB y se ejecuta en un Web Worker. Reconoces cada pieza: son exactamente las técnicas de las secciones anteriores.</span><span class="en">All of it is about 1,500 lines of dependency-light Rust (<code>num-bigint</code> for the big numbers). The WebAssembly build is 250 KB and runs in a Web Worker. You recognise every piece: they are exactly the techniques of the previous sections.</span></p>
+
+<h3><span class="es">Desde el terminal</span><span class="en">From the terminal</span></h3>
+<pre class="code">cargo install --git https://github.com/juaquicar/countless
+countless count   model.uvl                      # exact count
+countless count   model.uvl +Electric -"Tow bar"  # under choices
+countless analyze model.uvl                      # core, dead, share of each feature
+countless sample  model.uvl -n 100 --seed 7      # uniform random configurations
+countless digits  model.uvl                      # every digit
+countless dimacs  model.uvl &gt; model.cnf          # the CNF encoding</pre>
+<p><span class="es">Con el coche del curso (el mismo <code>car.uvl</code> que trae countless en <code>examples/</code>), la salida real es esta:</span><span class="en">With the course car (the same <code>car.uvl</code> that ships with countless in <code>examples/</code>), the real output is this:</span></p>
+<pre class="code">$ countless count examples/car.uvl
+
+  240
+  valid configurations (3 digits)
+
+  13 features · 42 clauses · circuit of 14 nodes / 24 edges · 0 ms
+
+$ countless count examples/car.uvl +Electric
+  48
+
+$ countless analyze examples/car.uvl +Electric
+48 configurations
+core features (in every configuration): 3
+dead features (in none):                3
+  ✗ Petrol
+  ✗ Diesel
+  ✗ Tow bar
+
+variable features, by share of configurations:
+   87.50%  ██████████████████████████      Radio
+   50.00%  ███████████████                 FM
+   50.00%  ███████████████                 DAB
+   ...
+
+$ countless sample examples/car.uvl -n 3 --seed 7
+Petrol DAB Green
+Diesel DAB Bluetooth Red
+Petrol Bluetooth Red Green</pre>
+<p><span class="es">Fíjate en que los números coinciden con los de los laboratorios de este curso (240, 48, 87,5 % para <i>Radio</i>): el motor docente y countless implementan la misma semántica. <code>sample</code> lista solo las hojas concretas de cada configuración; los padres se deducen del árbol. Y <code>--json</code> da salida procesable por máquina para <code>count</code> y <code>analyze</code>, ideal para CI.</span><span class="en">Note that the numbers match this course's labs (240, 48, 87.5% for <i>Radio</i>): the teaching engine and countless implement the same semantics. <code>sample</code> lists only the concrete leaves of each configuration; the parents follow from the tree. And <code>--json</code> gives machine-readable output for <code>count</code> and <code>analyze</code>, ideal for CI.</span></p>
+<pre class="code">$ countless count examples/car.uvl --json
+{"count":"240","log10":2.3802,"features":13,"clauses":42,"nodes":14,"seconds":0.0001,"skipped_constraints":0}</pre>
+
+<h3><span class="es">Rendimiento real</span><span class="en">Real performance</span></h3>
+<p><span class="es">Modelos del benchmark de la comunidad (SoftVarE <i>feature-model-benchmark</i>), comparados con flamapy, la herramienta de referencia de la Universidad de Sevilla, en un núcleo de un portátil (flamapy 2.9 con su backend por defecto):</span><span class="en">Models from the community benchmark (SoftVarE <i>feature-model-benchmark</i>), compared with flamapy, the reference tool from the University of Seville, on one core of a laptop (flamapy 2.9 with its default backend):</span></p>
+<table>
+<tr><th><span class="es">modelo</span><span class="en">model</span></th><th>features</th><th><span class="es">configuraciones</span><span class="en">configurations</span></th><th>countless</th><th>flamapy</th></tr>
+<tr><td><span class="es">Arquitecturas de redes neuronales (Ghamizi 2019)</span><span class="en">Neural-network architectures (Ghamizi 2019)</span></td><td>6,867</td><td>2.8 × 10<sup>630</sup></td><td><b>0.08 s</b></td><td>166 s</td></tr>
+<tr><td>E-agribusiness (Pereira 2016)</td><td>2,238</td><td>~10<sup>558</sup></td><td><b>0.06 s</b></td><td>2.3 s</td></tr>
+<tr><td>BusyBox 2010 (Pett 2021)</td><td>631</td><td>3.6 × 10<sup>141</sup></td><td><b>0.02 s</b></td><td>&gt; 300 s</td></tr>
+<tr><td>eCos aeb board (Knüppel 2017)</td><td>1,226</td><td>~10<sup>121</sup></td><td><b>1.0 s</b></td><td>&gt; 300 s</td></tr>
+<tr><td><span class="es">Sistema ERP (Pereira 2016)</span><span class="en">ERP system (Pereira 2016)</span></td><td>1,920</td><td>~10<sup>397</sup></td><td><b>3.1 s</b></td><td>&gt; 300 s</td></tr>
+<tr><td>FreeBSD 8.0.0 (Al-Hajjaji 2019)</td><td>1,397</td><td>~10<sup>313</sup></td><td><b>51 s</b></td><td>&gt; 300 s</td></tr>
+<tr><td>Automotive #2 (Knüppel 2017)</td><td>18,616</td><td>1.7 × 10<sup>1534</sup></td><td><b>0.3 s</b></td><td>—</td></tr>
+</table>
+<p><span class="es"><b>¿Es correcto?</b> countless se valida de tres formas: contra fuerza bruta (3.000 CNF aleatorias con suposiciones aleatorias; el conteo <em>y</em> los conteos por variable deben coincidir con la enumeración exhaustiva), contra el benchmark de la comunidad (de 1.998 modelos ejecutados, 1.446 coinciden con el orden de magnitud publicado; los 446 que discrepan son modelos CVE cuyas estadísticas publicadas son inconsistentes; 82 agotan el tiempo y 6 —Linux, Buildroot, Freetz, Embtoolkit— superan el presupuesto del circuito) y contra flamapy: conteos idénticos, dígito a dígito, en todos los modelos que ambos terminan.</span><span class="en"><b>Is it right?</b> countless is validated three ways: against brute force (3,000 random CNFs with random assumptions; the count <em>and</em> the per-variable counts must equal exhaustive enumeration), against the community benchmark (of 1,998 models run, 1,446 match the published order of magnitude; the 446 that disagree are CVE models whose published statistics are inconsistent; 82 hit the time limit and 6 —Linux, Buildroot, Freetz, Embtoolkit— exceed the circuit budget) and against flamapy: identical counts, digit for digit, on every model both could finish.</span></p>
+
+<h3><span class="es">La galaxia</span><span class="en">The galaxy</span></h3>
+<p><span class="es">En la app, cada estrella es una configuración válida extraída uniformemente al azar. Los <b>brazos</b> son las combinaciones encendido/apagado de las tres features que parten el espacio de forma más equilibrada; la <b>distancia al núcleo</b> es el tamaño del producto (cuántas features selecciona). Elige una opción y el universo colapsa: los brazos se apagan, el contador se divide, las features que se acaban de volver obligatorias se encienden en dorado y las imposibles se tachan. La galaxia de juguete de la sección anterior es una miniatura de esa idea; la de countless lo hace con BusyBox, con redes neuronales o con un coche de 18.616 features.</span><span class="en">In the app, each star is one valid configuration, drawn uniformly at random. The <b>arms</b> are the on/off combinations of the three features that split the space most evenly; the <b>distance from the core</b> is the size of the product (how many features it selects). Pick an option and the universe collapses: arms go dark, the counter divides, features that just became mandatory light up in gold and impossible ones are struck out. The toy galaxy in the previous section is a miniature of that idea; countless does it with BusyBox, with neural networks or with an 18,616-feature car.</span></p>
+
+<h3><span class="es">Vídeos</span><span class="en">Videos</span></h3>
+<p><span class="es">Dos vídeos cortos presentan countless; elige idioma:</span><span class="en">Two short videos present countless; pick your language:</span></p>
+<div class="two">
+<div>
+<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/n_Fnsk7WTSo" title="countless (ES)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+<p style="font-size:.9rem;color:var(--mute)"><span class="es">En español · <a href="https://youtu.be/n_Fnsk7WTSo">abrir en YouTube</a></span><span class="en">In Spanish · <a href="https://youtu.be/n_Fnsk7WTSo">open on YouTube</a></span></p>
+</div>
+<div>
+<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/do4BwoscxCo" title="countless (EN)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+<p style="font-size:.9rem;color:var(--mute)"><span class="es">En inglés · <a href="https://youtu.be/do4BwoscxCo">abrir en YouTube</a></span><span class="en">In English · <a href="https://youtu.be/do4BwoscxCo">open on YouTube</a></span></p>
+</div>
+</div>
+
+<h3><span class="es">Límites honestos</span><span class="en">Honest limits</span></h3>
+<ul>
+<li><span class="es">Modelos <b>booleanos</b>: las features tipadas cuentan como presente/ausente; las restricciones con aritmética, agregados o funciones de cadena se omiten y se informa de ello (igual que el motor de este curso cuando no puede enumerar). Megatron-LM, por ejemplo, tiene 1,8 × 10<sup>224</sup> configuraciones en su parte booleana, y 556 de sus 901 restricciones son aritméticas.</span><span class="en"><b>Boolean</b> models: typed features count as present/absent; constraints with arithmetic, aggregates or string functions are skipped and reported (just like this course's engine when it cannot enumerate). Megatron-LM, for instance, has 1.8 × 10<sup>224</sup> configurations in its Boolean part, and 556 of its 901 constraints are arithmetic.</span></li>
+<li><span class="es">Sin aprendizaje de cláusulas todavía: los modelos más duros del kernel de Linux (más de 60.000 features) quedan fuera de alcance, como para la mayoría de contadores exactos. <code>--max-nodes</code> limita el esfuerzo.</span><span class="en">No clause learning yet: the hardest Linux-kernel models (60k+ features) are out of reach, as they are for most exact counters. <code>--max-nodes</code> caps the effort.</span></li>
+<li><span class="es">Los <code>imports</code> de UVL no están soportados: fusiona los submodelos en un único fichero (lección 06).</span><span class="en">UVL <code>imports</code> are not supported: merge the submodels into a single file (lesson 06).</span></li>
+</ul>
+
+<h2 id="next"><span class="es">Tus siguientes pasos</span><span class="en">Your next steps</span></h2>
+<p><span class="es">Has aprendido a escribir modelos; ahora llévalos a escala. Un recorrido guiado de quince minutos:</span><span class="en">You have learnt to write models; now take them to scale. A fifteen-minute guided path:</span></p>
+<ol>
+<li><span class="es"><b>Elige un modelo tuyo.</b> El de la pizzería de la lección 01, cualquiera de tus ejercicios, o el que construiste en la lección 10. En cualquier laboratorio, el botón de descarga lo guarda como <code>.uvl</code>; también puedes copiarlo del editor a un fichero.</span><span class="en"><b>Pick a model of yours.</b> The pizzeria from lesson 01, any of your exercises, or the one you built in lesson 10. In any lab the download button saves it as <code>.uvl</code>; you can also copy it from the editor into a file.</span></li>
+<li><span class="es"><b>Ábrelo en la <a href="https://juaquicar.github.io/countless/app/">app de countless</a>.</b> Arrastra el fichero (nada sale de tu máquina). Comprueba que el número coincide con el del laboratorio.</span><span class="en"><b>Open it in the <a href="https://juaquicar.github.io/countless/app/">countless app</a>.</b> Drop the file in (nothing leaves your machine). Check that the number matches the lab's.</span></li>
+<li><span class="es"><b>Decide y observa.</b> Fuerza dos o tres features y mira cómo colapsa la galaxia. ¿Qué decisión divide más el espacio? ¿Coincide con tu intuición?</span><span class="en"><b>Decide and watch.</b> Force two or three features and watch the galaxy collapse. Which decision divides the space the most? Does it match your intuition?</span></li>
+<li><span class="es"><b>Analiza.</b> Busca features core, muertas y falsas opcionales. Si aparece alguna que no esperabas, vuelve a la lección 08 y a la 10: probablemente hay una restricción mal escrita.</span><span class="en"><b>Analyse.</b> Look for core, dead and false-optional features. If one shows up that you did not expect, go back to lessons 08 and 10: there is probably a badly written constraint.</span></li>
+<li><span class="es"><b>Sube de escala.</b> Abre en la app los ejemplos de BusyBox, la impresora o Automotive #2 y repite. Después prueba la CLI y añade <code>countless count --json</code> a la CI de un modelo que mantengas.</span><span class="en"><b>Scale up.</b> Open the BusyBox, printer or Automotive #2 examples in the app and repeat. Then try the CLI and add <code>countless count --json</code> to the CI of a model you maintain.</span></li>
+<li><span class="es"><b>Cierra el curso.</b> Repasa la <a href="../cheatsheet.html">chuleta</a> y haz el <a href="../exam.html">examen final</a>.</span><span class="en"><b>Close the course.</b> Review the <a href="../cheatsheet.html">cheat sheet</a> and take the <a href="../exam.html">final exam</a>.</span></li>
+</ol>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Laptop","Screen","HD","UHD","CPU","i5","i7","i9","Backlight"],"count":12,"groups":{"Screen":"alternative","CPU":"alternative"},"maxConstraints":0}'>
+<h4><span class="es">1 · Componentes que se multiplican</span><span class="en">1 · Components that multiply</span></h4>
+<p><span class="es">Modela un portátil (<code>Laptop</code>) con una pantalla obligatoria <code>Screen</code> que es <code>HD</code> o <code>UHD</code> (exactamente una), una CPU obligatoria <code>CPU</code> que es <code>i5</code>, <code>i7</code> o <code>i9</code> (exactamente una) y un teclado retroiluminado opcional <code>Backlight</code>. Sin restricciones cross-tree. Antes de comprobar, predice el conteo como producto de componentes.</span><span class="en">Model a laptop (<code>Laptop</code>) with a mandatory screen <code>Screen</code> that is <code>HD</code> or <code>UHD</code> (exactly one), a mandatory <code>CPU</code> that is <code>i5</code>, <code>i7</code> or <code>i9</code> (exactly one) and an optional backlit keyboard <code>Backlight</code>. No cross-tree constraints. Before checking, predict the count as a product of components.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Laptop
+        mandatory
+            Screen
+</script>
+<p class="hint"><span class="es">Tres componentes independientes: 2 × 3 × 2 = 12.</span><span class="en">Three independent components: 2 × 3 × 2 = 12.</span></p>
+<script type="text/plain" class="solution">
+features
+    Laptop
+        mandatory
+            Screen
+                alternative
+                    HD
+                    UHD
+            CPU
+                alternative
+                    i5
+                    i7
+                    i9
+        optional
+            Backlight
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Toppings","Cheese","Ham","Olives"],"count":7,"groups":{"Toppings":"or"}}'>
+<h4><span class="es">2 · 2<sup>n</sup> − 1</span><span class="en">2 · 2<sup>n</sup> − 1</span></h4>
+<p><span class="es">Escribe un modelo con raíz <code>Pizza</code> y un hijo obligatorio <code>Toppings</code> que tenga un grupo <code>or</code> con <code>Cheese</code>, <code>Ham</code> y <code>Olives</code>. ¿Por qué el conteo es 2<sup>3</sup> − 1?</span><span class="en">Write a model with root <code>Pizza</code> and a mandatory child <code>Toppings</code> that has an <code>or</code> group with <code>Cheese</code>, <code>Ham</code> and <code>Olives</code>. Why is the count 2<sup>3</sup> − 1?</span></p>
+<script type="text/uvl" data-lab>
+features
+    Pizza
+</script>
+<p class="hint"><span class="es">Un grupo <code>or</code> de <i>k</i> hijos admite cualquier subconjunto no vacío: 2<sup><i>k</i></sup> − 1.</span><span class="en">An <code>or</code> group of <i>k</i> children admits any non-empty subset: 2<sup><i>k</i></sup> − 1.</span></p>
+<script type="text/plain" class="solution">
+features
+    Pizza
+        mandatory
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Olives
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Coffee","Milk","Sugar","Cream"],"count":6,"minConstraints":1,"maxConstraints":1,"implies":[["Cream","Milk"]]}'>
+<h4><span class="es">3 · Una restricción que recorta el espacio</span><span class="en">3 · A constraint that trims the space</span></h4>
+<p><span class="es">El modelo del café sin restricciones tiene 8 configuraciones. Añade <em>una</em> restricción para que la nata exija leche y comprueba que el conteo baja a 6, como en el circuito d-DNNF de esta lección. ¿Qué fracción del espacio elimina la restricción?</span><span class="en">The coffee model without constraints has 8 configurations. Add <em>one</em> constraint so that cream requires milk and check that the count drops to 6, as in this lesson's d-DNNF circuit. What fraction of the space does the constraint remove?</span></p>
+<script type="text/uvl" data-lab>
+features
+    Coffee
+        optional
+            Milk
+            Sugar
+            Cream
+</script>
+<p class="hint"><span class="es"><code>constraints</code> y debajo <code>Cream =&gt; Milk</code>. Elimina las 2 configuraciones con nata y sin leche: un 25 %.</span><span class="en"><code>constraints</code> and below it <code>Cream =&gt; Milk</code>. It removes the 2 configurations with cream and no milk: 25%.</span></p>
+<script type="text/plain" class="solution">
+features
+    Coffee
+        optional
+            Milk
+            Sugar
+            Cream
+constraints
+    Cream => Milk
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Tras la propagación, una fórmula se divide en dos componentes con 6 y 4 soluciones, y quedan 3 variables que no aparecen en ninguna cláusula. ¿Cuántas soluciones tiene?</span><span class="en">After propagation, a formula splits into two components with 6 and 4 solutions, and 3 variables appear in no clause. How many solutions does it have?</span></p>
+<ol><li>13</li><li>24</li><li>192</li><li>80</li></ol>
+<p class="why"><span class="es">Los componentes se multiplican (6 × 4 = 24) y cada variable suelta duplica: 24 × 2<sup>3</sup> = 192.</span><span class="en">Components multiply (6 × 4 = 24) and every loose variable doubles: 24 × 2<sup>3</sup> = 192.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Qué propiedad de un d-DNNF permite calcular el conteo de un OR como la <em>suma</em> de sus hijos?</span><span class="en">Which property of a d-DNNF allows the count of an OR to be computed as the <em>sum</em> of its children?</span></p>
+<ol><li><span class="es">Decomponibilidad</span><span class="en">Decomposability</span></li><li><span class="es">Determinismo</span><span class="en">Determinism</span></li><li><span class="es">Forma normal conjuntiva</span><span class="en">Conjunctive normal form</span></li><li><span class="es">Orden global de variables</span><span class="en">Global variable order</span></li></ol>
+<p class="why"><span class="es">Si los hijos del OR son mutuamente excluyentes, ninguna asignación se cuenta dos veces y los conteos se suman. La decomponibilidad es la que justifica el producto en los AND.</span><span class="en">If the OR's children are mutually exclusive, no assignment is counted twice and the counts add up. Decomposability is what justifies the product at ANDs.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿En qué clase de complejidad es completo #SAT?</span><span class="en">For which complexity class is #SAT complete?</span></p>
+<ol><li>#P</li><li>P</li><li>NP</li><li>PSPACE</li></ol>
+<p class="why"><span class="es">Valiant (1979) definió #P y probó que contar soluciones es #P-completo, incluso para fórmulas cuya satisfacibilidad es fácil de decidir.</span><span class="en">Valiant (1979) defined #P and proved that counting solutions is #P-complete, even for formulas whose satisfiability is easy to decide.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">Para muestrear uniformemente desde un d-DNNF, en cada nodo OR…</span><span class="en">To sample uniformly from a d-DNNF, at every OR node…</span></p>
+<ol><li><span class="es">se elige un hijo con probabilidad 1/2.</span><span class="en">pick a child with probability 1/2.</span></li><li><span class="es">se elige siempre el hijo con más conteo.</span><span class="en">always pick the child with the larger count.</span></li><li><span class="es">se visitan todos los hijos.</span><span class="en">visit every child.</span></li><li><span class="es">se elige un hijo con probabilidad proporcional a su conteo.</span><span class="en">pick a child with probability proportional to its count.</span></li></ol>
+<p class="why"><span class="es">Las fracciones conteo(hijo)/conteo(padre) se telescopan a lo largo del camino y cada configuración sale con probabilidad 1/#FM. Elegir a 1/2 sesgaría hacia las ramas pequeñas.</span><span class="en">The fractions count(child)/count(parent) telescope along the path and each configuration comes out with probability 1/#FM. Choosing at 1/2 would bias towards small branches.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Ya tienes el d-DNNF de un modelo. ¿Cuánto cuesta contar las configuraciones con <i>Electric</i> forzada?</span><span class="en">You already have a model's d-DNNF. What does it cost to count the configurations with <i>Electric</i> forced?</span></p>
+<ol><li><span class="es">Recompilar el modelo con la restricción añadida.</span><span class="en">Recompiling the model with the extra constraint.</span></li><li><span class="es">Una pasada lineal: poner a 0 la hoja ¬Electric y volver a evaluar.</span><span class="en">One linear pass: set the ¬Electric leaf to 0 and evaluate again.</span></li><li><span class="es">Enumerar las configuraciones y filtrar.</span><span class="en">Enumerating the configurations and filtering.</span></li></ol>
+<p class="why"><span class="es">El condicionamiento es una de las operaciones que d-DNNF soporta en tiempo lineal; por eso countless responde en milisegundos tras cada clic.</span><span class="en">Conditioning is one of the operations d-DNNF supports in linear time; that is why countless answers in milliseconds after every click.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">La traducción a CNF añade variables de Tseitin <code>v ⇒ (a ∧ b)</code> pero no la implicación inversa. ¿Qué le pasa al conteo?</span><span class="en">The CNF translation adds Tseitin variables <code>v ⇒ (a ∧ b)</code> but not the reverse implication. What happens to the count?</span></p>
+<ol><li><span class="es">Nada: Tseitin siempre preserva el conteo.</span><span class="en">Nothing: Tseitin always preserves the count.</span></li><li><span class="es">Se reduce a la mitad.</span><span class="en">It is halved.</span></li><li><span class="es">Puede salir inflado: una misma configuración admite varios valores de <code>v</code>.</span><span class="en">It can come out inflated: the same configuration admits several values of <code>v</code>.</span></li></ol>
+<p class="why"><span class="es">Con solo una implicación, si <code>a ∧ b</code> es cierta <code>v</code> puede valer 0 o 1 en algunos casos y se cuentan modelos de más. Por eso los contadores definen cada auxiliar con una equivalencia completa.</span><span class="en">With only one implication, when <code>a ∧ b</code> is true <code>v</code> may be 0 or 1 in some cases and extra models get counted. That is why counters define each auxiliary with a full equivalence.</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">En el análisis de countless, una feature con 0 configuraciones que la contengan es…</span><span class="en">In countless's analysis, a feature contained in 0 configurations is…</span></p>
+<ol><li><span class="es">una feature muerta.</span><span class="en">a dead feature.</span></li><li><span class="es">una feature core.</span><span class="en">a core feature.</span></li><li><span class="es">una feature abstracta.</span><span class="en">an abstract feature.</span></li></ol>
+<p class="why"><span class="es">Core = en todas (#F = #FM); muerta = en ninguna (#F = 0). Con las derivadas se obtienen todas a la vez.</span><span class="en">Core = in all (#F = #FM); dead = in none (#F = 0). With the derivatives you get all of them at once.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Cuál es el orden correcto del pipeline de countless?</span><span class="en">What is the right order of the countless pipeline?</span></p>
+<ol><li>d-DNNF → CNF → parse → count</li><li>parse → CNF → compile → d-DNNF → count · condition · analyse · sample</li><li>parse → sample → CNF → count</li></ol>
+<p class="why"><span class="es">Se parsea el UVL, se codifica en CNF, se compila (DPLL exhaustivo) a un d-DNNF y todas las consultas se hacen sobre el circuito.</span><span class="en">The UVL is parsed, encoded as CNF, compiled (exhaustive DPLL) to a d-DNNF, and every query runs on the circuit.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Por qué la caché de componentes ahorra tanto trabajo?</span><span class="en">Why does component caching save so much work?</span></p>
+<ol><li><span class="es">Porque evita la propagación unitaria.</span><span class="en">Because it avoids unit propagation.</span></li><li><span class="es">Porque guarda configuraciones completas ya enumeradas.</span><span class="en">Because it stores complete configurations already enumerated.</span></li><li><span class="es">Porque el mismo subproblema (el mismo conjunto de cláusulas) reaparece en muchas ramas y su conteo solo se calcula una vez.</span><span class="en">Because the same subproblem (the same set of clauses) reappears in many branches and its count is computed only once.</span></li></ol>
+<p class="why"><span class="es">La caché guarda conteos de subfórmulas, no configuraciones. En el circuito compilado cada acierto es un nodo compartido del grafo.</span><span class="en">The cache stores counts of subformulas, not configurations. In the compiled circuit each hit is a shared node of the graph.</span></p>
+</div>
+<div class="tip"><p><span class="es">¡Has terminado el curso! Ya sabes leer, escribir, analizar y contar modelos UVL. Siguiente parada: <a href="https://juaquicar.github.io/countless/app/">countless</a> con tus propios modelos, y el <a href="../exam.html">examen final</a>.</span><span class="en">You have finished the course! You can now read, write, analyse and count UVL models. Next stop: <a href="https://juaquicar.github.io/countless/app/">countless</a> with your own models, and the <a href="../exam.html">final exam</a>.</span></p></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>06 · Levels, namespaces and imports — learnUVL</title>
+<meta name="description" content="UVL language levels (Boolean, Arithmetic, Type and their minor levels), the include section, level reduction, namespaces, imports with aliases and composition of large models from submodels.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+</head>
+<body data-page="lesson" data-lesson="06-language-levels">
+<main>
+<div class="kicker">Lección 06 · Lesson 06</div>
+<h1><span class="es">Niveles del lenguaje, namespaces e imports</span><span class="en">Language levels, namespaces and imports</span></h1>
+<p class="lead"><span class="es">UVL quiere ser a la vez <em>pequeño</em> (para que cualquier herramienta pueda leerlo) y <em>expresivo</em> (para que los modelos industriales quepan en él). Lo consigue con dos mecanismos: los <b>niveles del lenguaje</b>, que dejan claro qué construcciones usa un modelo, y la <b>composición</b> con <code>namespace</code> e <code>imports</code>, que permite dividir un modelo enorme en piezas manejables.</span><span class="en">UVL wants to be both <em>small</em> (so any tool can read it) and <em>expressive</em> (so industrial models fit in it). It achieves this with two mechanisms: <b>language levels</b>, which make explicit which constructs a model uses, and <b>composition</b> with <code>namespace</code> and <code>imports</code>, which lets you split a huge model into manageable pieces.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Cuáles son los niveles mayores (<code>Boolean</code>, <code>Arithmetic</code>, <code>Type</code>) y menores, y qué construcciones requiere cada uno.</span><span class="en">What the major (<code>Boolean</code>, <code>Arithmetic</code>, <code>Type</code>) and minor levels are, and which constructs each one requires.</span></li>
+<li><span class="es">Escribir la sección <code>include</code> y entender por qué existe.</span><span class="en">Write the <code>include</code> section and understand why it exists.</span></li>
+<li><span class="es">Qué es la <b>reducción de nivel</b> y cómo se eliminan cardinalidades de grupo o de feature.</span><span class="en">What <b>level reduction</b> is and how group or feature cardinalities are eliminated.</span></li>
+<li><span class="es">Declarar un <code>namespace</code>, importar submodelos con alias y referenciar sus features como <code>alias.Feature</code>.</span><span class="en">Declare a <code>namespace</code>, import submodels with aliases and reference their features as <code>alias.Feature</code>.</span></li>
+<li><span class="es">El orden de las secciones de un fichero UVL completo.</span><span class="en">The order of the sections of a complete UVL file.</span></li>
+</ul></div>
+
+<h2 id="why"><span class="es">Por qué hacen falta niveles</span><span class="en">Why levels are needed</span></h2>
+<p><span class="es">Imagina el ecosistema de herramientas de modelos de características: un analizador basado en SAT o BDD solo entiende lógica booleana; un configurador comercial necesita precios y presupuestos; una herramienta de despliegue en la nube necesita números de réplicas y nombres de host. Si UVL obligara a todas a soportarlo todo, la mayoría no podría declararse compatible. Si fuera solo booleano, los modelos reales no cabrían.</span><span class="en">Picture the ecosystem of feature-model tools: an analyser based on SAT or BDDs only understands Boolean logic; a sales configurator needs prices and budgets; a cloud deployment tool needs replica counts and host names. If UVL forced all of them to support everything, most could not claim compatibility. If it were Boolean only, real models would not fit.</span></p>
+<p><span class="es">La solución de UVL es organizar el lenguaje en <b>niveles</b>. Un modelo puede <b>declarar</b> qué niveles usa, y una herramienta puede <b>declarar</b> qué niveles soporta. Cuando no coinciden, la herramienta puede rechazar el modelo con un mensaje claro… o <b>reducirlo</b> a un nivel inferior que sí entiende.</span><span class="en">UVL's solution is to organise the language in <b>levels</b>. A model can <b>declare</b> which levels it uses, and a tool can <b>declare</b> which levels it supports. When they do not match, the tool can reject the model with a clear message… or <b>reduce</b> it to a lower level it does understand.</span></p>
+<div class="flow"><span><span class="es">Modelo declara niveles</span><span class="en">Model declares levels</span></span><b>→</b><span><span class="es">la herramienta compara con lo que soporta</span><span class="en">tool compares with what it supports</span></span><b>→</b><span><span class="es">acepta · reduce · rechaza</span><span class="en">accept · reduce · reject</span></span></div>
+
+<h2 id="major"><span class="es">Niveles mayores</span><span class="en">Major levels</span></h2>
+<p><span class="es">Hay tres niveles mayores, y <b>cada uno incluye al anterior</b>:</span><span class="en">There are three major levels, and <b>each one includes the previous one</b>:</span></p>
+<table>
+<tr><th><span class="es">Nivel</span><span class="en">Level</span></th><th><span class="es">Añade</span><span class="en">Adds</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th></tr>
+<tr><td><code>Boolean</code></td><td><span class="es">El núcleo: árbol de features, grupos <code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code>, atributos y restricciones proposicionales (<code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>).</span><span class="en">The core: feature tree, <code>mandatory</code>, <code>optional</code>, <code>alternative</code>, <code>or</code> groups, attributes and propositional constraints (<code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>).</span></td><td><code>Radio =&gt; Speakers</code></td></tr>
+<tr><td><code>Arithmetic</code></td><td><span class="es">Ecuaciones: comparaciones (<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>) entre expresiones con <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> sobre atributos numéricos.</span><span class="en">Equations: comparisons (<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>) between expressions with <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> over numeric attributes.</span></td><td><code>Tray.capacity * 2 &lt; 600</code></td></tr>
+<tr><td><code>Type</code></td><td><span class="es">Features tipadas: <code>Integer</code>, <code>Real</code>, <code>String</code> (además de <code>Boolean</code>), cuyos valores se usan en restricciones.</span><span class="en">Typed features: <code>Integer</code>, <code>Real</code>, <code>String</code> (besides <code>Boolean</code>), whose values are used in constraints.</span></td><td><code>Integer Cores</code> · <code>Cores &gt;= 4</code></td></tr>
+</table>
+<div class="step-viz" style="text-align:center">
+<div style="display:inline-block;border:2px solid var(--violet);border-radius:14px;padding:10px 16px 16px">
+<div style="font:800 .9rem var(--mono);color:var(--violet)">Type</div>
+<div style="display:inline-block;border:2px solid var(--gold);border-radius:12px;padding:8px 14px 14px;margin-top:6px">
+<div style="font:800 .9rem var(--mono);color:var(--gold)">Arithmetic</div>
+<div style="display:inline-block;border:2px solid var(--acc2);border-radius:10px;padding:10px 18px;margin-top:6px">
+<div style="font:800 .9rem var(--mono);color:var(--acc2)">Boolean</div>
+<div style="font-size:.85rem;color:var(--mute)"><span class="es">árbol · grupos · lógica</span><span class="en">tree · groups · logic</span></div>
+</div>
+<div style="font-size:.85rem;color:var(--mute);margin-top:4px"><span class="es">+ ecuaciones</span><span class="en">+ equations</span></div>
+</div>
+<div style="font-size:.85rem;color:var(--mute);margin-top:4px"><span class="es">+ features tipadas</span><span class="en">+ typed features</span></div>
+</div>
+</div>
+
+<h2 id="minor"><span class="es">Niveles menores</span><span class="en">Minor levels</span></h2>
+<p><span class="es">Dentro de cada nivel mayor hay extensiones opcionales más finas: los <b>niveles menores</b>. La gramática oficial (ANTLR, repositorio <code>uvl-parser</code>) define exactamente estas reglas:</span><span class="en">Inside each major level there are finer, optional extensions: the <b>minor levels</b>. The official grammar (ANTLR, <code>uvl-parser</code> repository) defines exactly these rules:</span></p>
+<pre class="code">
+languageLevel : majorLevel ('.' (minorLevel | '*'))? ;
+majorLevel    : 'Boolean' | 'Arithmetic' | 'Type' ;
+minorLevel    : 'group-cardinality' | 'feature-cardinality'
+              | 'aggregate-function' | 'string-constraints' ;
+</pre>
+<p><span class="es">Y la documentación oficial de UVL los asocia así a los niveles mayores:</span><span class="en">And the official UVL documentation associates them with the major levels as follows:</span></p>
+<table>
+<tr><th><span class="es">Nivel menor</span><span class="en">Minor level</span></th><th><span class="es">Construcción</span><span class="en">Construct</span></th><th><span class="es">Ejemplo</span><span class="en">Example</span></th></tr>
+<tr><td><code>Boolean.group-cardinality</code></td><td><span class="es">Grupos con cardinalidad <code>[n..m]</code></span><span class="en">Groups with cardinality <code>[n..m]</code></span></td><td><code>[1..2]</code></td></tr>
+<tr><td><code>Arithmetic.aggregate-function</code></td><td><span class="es">Funciones de agregación <code>sum</code> y <code>avg</code></span><span class="en">Aggregate functions <code>sum</code> and <code>avg</code></span></td><td><code>sum(price) &lt;= 900</code></td></tr>
+<tr><td><code>Arithmetic.feature-cardinality</code></td><td><span class="es">Cardinalidad de feature (clones)</span><span class="en">Feature cardinality (clones)</span></td><td><code>Server cardinality [1..*]</code></td></tr>
+<tr><td><code>Type.string-constraints</code></td><td><span class="es">Restricciones sobre cadenas (<code>len</code>, comparaciones de texto)</span><span class="en">String constraints (<code>len</code>, text comparisons)</span></td><td><code>len(Hostname) &lt;= 63</code></td></tr>
+</table>
+<p><span class="es">El sufijo <code>.*</code> significa «este nivel mayor con todos sus niveles menores». Así, <code>Arithmetic.*</code> abarca <code>Arithmetic.aggregate-function</code> y <code>Arithmetic.feature-cardinality</code>.</span><span class="en">The suffix <code>.*</code> means “this major level with all its minor levels”. So <code>Arithmetic.*</code> covers <code>Arithmetic.aggregate-function</code> and <code>Arithmetic.feature-cardinality</code>.</span></p>
+<div class="note"><p><span class="es"><b>Detalles que dependen de la herramienta.</b> La gramática no ata cada nivel menor a un mayor: es la documentación la que establece la asociación de la tabla. Tampoco está especificado de forma uniforme si declarar solo un nivel mayor (<code>Arithmetic</code>) implica sus niveles menores. Lo más seguro, y lo que hace el ejemplo oficial, es <b>listar explícitamente</b> cada nivel menor que uses. Ten en cuenta además que el motor de este curso es indulgente: considera que un nivel mayor cubre sus propios niveles menores y los de niveles inferiores.</span><span class="en"><b>Tool-dependent details.</b> The grammar does not tie each minor level to a major one: it is the documentation that establishes the association in the table. It is also not uniformly specified whether declaring only a major level (<code>Arithmetic</code>) implies its minor levels. The safest choice, and what the official example does, is to <b>list explicitly</b> every minor level you use. Also note that this course's engine is lenient: it considers that a major level covers its own minor levels and those of lower levels.</span></p></div>
+
+<h2 id="include"><span class="es">La sección <code>include</code></span><span class="en">The <code>include</code> section</span></h2>
+<p><span class="es">Un modelo declara sus niveles con la palabra clave <code>include</code> seguida de una lista <b>indentada</b>, un nivel por línea. Va después del <code>namespace</code> (si lo hay) y antes de <code>imports</code> y <code>features</code>:</span><span class="en">A model declares its levels with the keyword <code>include</code> followed by an <b>indented</b> list, one level per line. It goes after the <code>namespace</code> (if any) and before <code>imports</code> and <code>features</code>:</span></p>
+<pre class="code uvl">
+namespace Shop
+
+include
+    Boolean.group-cardinality
+    Arithmetic.aggregate-function
+    Type.string-constraints
+
+features
+    Shop
+        ...
+</pre>
+<p><span class="es">El orden completo de un fichero UVL, según la gramática, es este (todas las secciones son opcionales, pero si aparecen lo hacen en este orden):</span><span class="en">The complete order of a UVL file, according to the grammar, is this (every section is optional, but when present they appear in this order):</span></p>
+<div class="flow"><span>namespace</span><b>→</b><span>include</span><b>→</b><span>imports</span><b>→</b><span>features</span><b>→</b><span>constraints</span></div>
+<p><span class="es">¿Para qué sirve declarar algo que se podría deducir leyendo el modelo? Por tres razones prácticas:</span><span class="en">Why declare something that could be inferred by reading the model? For three practical reasons:</span></p>
+<ul>
+<li><span class="es"><b>Contrato explícito.</b> Igual que <code>"python_requires"</code> o la versión de un esquema, el <code>include</code> dice a quien recibe el fichero qué necesita para procesarlo, antes de parsearlo entero.</span><span class="en"><b>Explicit contract.</b> Like <code>"python_requires"</code> or a schema version, the <code>include</code> tells the recipient of the file what it needs to process it, before parsing it fully.</span></li>
+<li><span class="es"><b>Errores tempranos y claros.</b> Una herramienta solo booleana puede decir «este modelo requiere <code>Arithmetic.aggregate-function</code>, que no soporto» en vez de fallar con un error de sintaxis críptico en la línea 3.412.</span><span class="en"><b>Early, clear errors.</b> A Boolean-only tool can say “this model requires <code>Arithmetic.aggregate-function</code>, which I do not support” instead of failing with a cryptic syntax error on line 3,412.</span></li>
+<li><span class="es"><b>Disciplina.</b> Si alguien añade un <code>sum(price)</code> a un modelo que declaraba ser booleano, las herramientas pueden avisar: el modelo usa más de lo que dice.</span><span class="en"><b>Discipline.</b> If someone adds a <code>sum(price)</code> to a model that claimed to be Boolean, tools can warn: the model uses more than it says.</span></li>
+</ul>
+<p><span class="es">Este laboratorio declara solo <code>Boolean</code> pero usa una agregación y una cardinalidad de grupo. Mira los avisos en la pestaña Análisis y corrígelos añadiendo las líneas que faltan al <code>include</code>:</span><span class="en">This lab declares only <code>Boolean</code> but uses an aggregate and a group cardinality. Look at the warnings in the Analysis tab and fix them by adding the missing lines to the <code>include</code>:</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram" data-title-es="include incompleto" data-title-en="Incomplete include">
+include
+    Boolean
+
+features
+    Festival {abstract}
+        mandatory
+            Stages
+                [1..2]
+                    Rock {cost 30}
+                    Jazz {cost 20}
+                    Electronic {cost 25}
+        optional
+            Food {cost 10}
+
+constraints
+    sum(cost) <= 60
+</script>
+<div class="tip"><p><span class="es">Solución: añade <code>Boolean.group-cardinality</code> y <code>Arithmetic.aggregate-function</code>. Fíjate en que el aviso desaparece pero el recuento no cambia: el <code>include</code> es una declaración, no una restricción.</span><span class="en">Solution: add <code>Boolean.group-cardinality</code> and <code>Arithmetic.aggregate-function</code>. Note that the warning disappears but the count does not change: the <code>include</code> is a declaration, not a constraint.</span></p></div>
+<div class="warn"><p><span class="es">Si un modelo <b>no</b> tiene sección <code>include</code>, qué niveles se asumen depende de la herramienta (muchas simplemente infieren los niveles de lo que encuentran). El motor del curso no avisa en ese caso; solo compara cuando hay un <code>include</code>.</span><span class="en">If a model has <b>no</b> <code>include</code> section, which levels are assumed depends on the tool (many simply infer the levels from what they find). The course engine does not warn in that case; it only compares when there is an <code>include</code>.</span></p></div>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Cuál de estas líneas <b>no</b> es un nivel válido según la gramática oficial?</span><span class="en">Which of these lines is <b>not</b> a valid level according to the official grammar?</span></p>
+<ol><li><code>Type.*</code></li><li><code>Arithmetic.feature-cardinality</code></li><li><code>Boolean.string-equality</code></li><li><code>Boolean</code></li></ol>
+<p class="why"><span class="es">Los únicos niveles menores son <code>group-cardinality</code>, <code>feature-cardinality</code>, <code>aggregate-function</code> y <code>string-constraints</code>. <code>string-equality</code> no existe.</span><span class="en">The only minor levels are <code>group-cardinality</code>, <code>feature-cardinality</code>, <code>aggregate-function</code> and <code>string-constraints</code>. <code>string-equality</code> does not exist.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Un modelo usa <code>Integer Port</code> y la restricción <code>Port &gt; 1024</code>. ¿Qué nivel mayor necesita como mínimo?</span><span class="en">A model uses <code>Integer Port</code> and the constraint <code>Port &gt; 1024</code>. Which major level does it need at least?</span></p>
+<ol><li><code>Arithmetic</code></li><li><code>Type</code></li><li><code>Boolean</code></li></ol>
+<p class="why"><span class="es">Una feature tipada (<code>Integer</code>) requiere el nivel <code>Type</code>, que a su vez incluye <code>Arithmetic</code> (necesario para la comparación) y <code>Boolean</code>.</span><span class="en">A typed feature (<code>Integer</code>) requires the <code>Type</code> level, which in turn includes <code>Arithmetic</code> (needed for the comparison) and <code>Boolean</code>.</span></p>
+</div>
+
+<h2 id="detector"><span class="es">Detector de niveles</span><span class="en">Level detector</span></h2>
+<p><span class="es">Primero, el detector integrado en los laboratorios. La pestaña <b>Análisis</b> muestra la fila «Niveles usados», calculada recorriendo el árbol y las restricciones. Este modelo usa casi todo: modifícalo y observa cómo cambia la fila. Por ejemplo, cambia <code>[1..2]</code> por <code>or</code>, o borra <code>Integer</code> delante de <code>MaxItems</code>.</span><span class="en">First, the detector built into the labs. The <b>Analysis</b> tab shows the row “Levels used”, computed by walking the tree and the constraints. This model uses almost everything: modify it and watch the row change. For example, change <code>[1..2]</code> to <code>or</code>, or delete <code>Integer</code> in front of <code>MaxItems</code>.</span></p>
+<script type="text/uvl" data-lab data-tabs="analysis,diagram,logic" data-height="430" data-title-es="¿Qué niveles usa?" data-title-en="Which levels does it use?">
+namespace Shop
+
+include
+    Boolean.group-cardinality
+    Arithmetic.aggregate-function
+    Type.string-constraints
+
+features
+    Shop {abstract, label 'Web shop'}
+        mandatory
+            Catalog
+                [1..2]
+                    Books {price 0}
+                    Music {price 15}
+                    Video {price 25}
+            Payment {abstract}
+                or
+                    Card {price 5}
+                    PayPal {price 8}
+        optional
+            Integer MaxItems
+            Search {price 12, label 'Search'}
+
+constraints
+    sum(price) <= 40
+    Search => len(Search.label) <= 10
+</script>
+<p><span class="es">Ahora, al revés: marca las construcciones que necesita tu modelo y el detector calcula la sección <code>include</code> mínima. Elige además el perfil de una herramienta para ver qué podría leer directamente, qué tendría que <b>reducir</b> y qué no podría tratar sin pérdida.</span><span class="en">Now the other way round: tick the constructs your model needs and the detector computes the minimal <code>include</code> section. Also pick a tool profile to see what it could read directly, what it would have to <b>reduce</b> and what it could not handle without loss.</span></p>
+<div class="step-viz" id="lvl">
+  <div data-o="boxes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px"></div>
+  <div style="margin:10px 0 6px"><label><span class="es">Perfil de herramienta:</span><span class="en">Tool profile:</span> <select data-o="tool"></select></label></div>
+  <div class="two" style="align-items:start">
+    <pre class="code" data-o="inc" style="margin:0"></pre>
+    <div data-o="report" style="font-size:.92rem"></div>
+  </div>
+</div>
+<script>
+(function () {
+  const C = [
+    ['tree', 'Árbol con mandatory / optional / alternative / or', 'Tree with mandatory / optional / alternative / or', 'Boolean', null],
+    ['bool', 'Restricciones booleanas (=&gt;, &amp;, |, !, &lt;=&gt;)', 'Boolean constraints (=&gt;, &amp;, |, !, &lt;=&gt;)', 'Boolean', null],
+    ['attr', 'Atributos descriptivos ({price 10}, {abstract})', 'Descriptive attributes ({price 10}, {abstract})', 'Boolean', null],
+    ['gcard', 'Cardinalidad de grupo [n..m]', 'Group cardinality [n..m]', 'Boolean.group-cardinality', ['reduce', 'Reescribir con or/alternative y restricciones «al menos n» / «como mucho m».', 'Rewrite with or/alternative plus “at least n” / “at most m” constraints.']],
+    ['eq', 'Ecuaciones sobre atributos (==, &lt;, +, *)', 'Equations over attributes (==, &lt;, +, *)', 'Arithmetic', ['lossy', 'Con valores fijos se puede precalcular cada ecuación y sustituirla por las combinaciones booleanas que la cumplen (puede explotar en tamaño); si no, se pierde.', 'With fixed values each equation can be precomputed and replaced by the Boolean combinations that satisfy it (may blow up in size); otherwise it is lost.']],
+    ['agg', 'Agregaciones sum / avg', 'Aggregates sum / avg', 'Arithmetic.aggregate-function', ['reduce', 'Desplegar sum(price) en una suma explícita de términos (un término por feature con el atributo) dentro del nivel Arithmetic.', 'Unfold sum(price) into an explicit sum of terms (one per feature with the attribute) within the Arithmetic level.']],
+    ['fcard', 'Cardinalidad de feature (clones)', 'Feature cardinality (clones)', 'Arithmetic.feature-cardinality', ['reduce', 'Desplegar (unrolling) hasta el máximo si es finito: k copias opcionales con su subárbol. Con * no hay reducción exacta.', 'Unroll up to the maximum if finite: k optional copies with their subtree. With * there is no exact reduction.']],
+    ['typed', 'Features Integer / Real / String', 'Integer / Real / String features', 'Type', ['lossy', 'Si el dominio es finito y pequeño, codificar cada valor como una feature de un grupo alternative; si no, abstraer a presencia (con pérdida).', 'If the domain is finite and small, encode each value as a feature of an alternative group; otherwise abstract to presence (lossy).']],
+    ['str', 'Restricciones sobre cadenas (len, comparar textos)', 'String constraints (len, text comparison)', 'Type.string-constraints', ['lossy', 'Solo reducible si los textos son constantes conocidas (entonces se evalúa de antemano).', 'Only reducible if the texts are known constants (then it is evaluated in advance).']],
+  ];
+  const TOOLS = [
+    ['Solo Boolean (SAT, BDD, d-DNNF)', 'Boolean only (SAT, BDD, d-DNNF)', ['Boolean']],
+    ['Boolean + cardinalidad de grupo', 'Boolean + group cardinality', ['Boolean', 'Boolean.group-cardinality']],
+    ['Arithmetic completo (SMT / CSP)', 'Full Arithmetic (SMT / CSP)', ['Boolean', 'Boolean.group-cardinality', 'Arithmetic', 'Arithmetic.aggregate-function', 'Arithmetic.feature-cardinality']],
+    ['Todo (Type.*)', 'Everything (Type.*)', C.map((c) => c[3])],
+  ];
+  const box = document.getElementById('lvl'), o = (k) => box.querySelector(`[data-o=${k}]`);
+  const on = new Set(['tree', 'bool', 'attr', 'gcard', 'agg']);
+  const L = () => document.documentElement.dataset.lang === 'es';
+  function build() {
+    o('boxes').innerHTML = C.map((c) => `<label style="cursor:pointer"><input type="checkbox" data-k="${c[0]}" ${on.has(c[0]) ? 'checked' : ''}> ${L() ? c[1] : c[2]} <span class="pill">${c[3]}</span></label>`).join('');
+    o('boxes').querySelectorAll('input').forEach((i) => (i.onchange = () => { i.checked ? on.add(i.dataset.k) : on.delete(i.dataset.k); upd(); }));
+    const sel = o('tool'), v = sel.value || '0';
+    sel.innerHTML = TOOLS.map((t, i) => `<option value="${i}">${L() ? t[0] : t[1]}</option>`).join('');
+    sel.value = v; sel.onchange = upd;
+    upd();
+  }
+  function upd() {
+    const used = [...new Set(C.filter((c) => on.has(c[0])).map((c) => c[3]))];
+    const rank = { Boolean: 0, Arithmetic: 1, Type: 2 };
+    const major = used.map((u) => u.split('.')[0]).sort((a, b) => rank[b] - rank[a])[0] || 'Boolean';
+    const minors = used.filter((u) => u.includes('.'));
+    const lines = minors.length ? minors.slice() : [major];
+    if (minors.length && !minors.some((m) => m.startsWith(major))) lines.unshift(major);
+    o('inc').textContent = 'include\n' + lines.map((x) => '    ' + x).join('\n') + '\n\n// ' + (L() ? 'nivel mayor necesario: ' : 'major level needed: ') + major;
+    const tool = TOOLS[+o('tool').value || 0][2];
+    const rows = C.filter((c) => on.has(c[0])).map((c) => {
+      if (tool.includes(c[3])) return `<li style="color:var(--green)">✔ ${L() ? c[1] : c[2]}</li>`;
+      const [kind, es, en] = c[4];
+      const col = kind === 'reduce' ? 'var(--gold)' : 'var(--red)';
+      const tag = kind === 'reduce' ? (L() ? 'reducción exacta' : 'exact reduction') : (L() ? 'reducción con posible pérdida' : 'possibly lossy reduction');
+      return `<li style="color:${col}">${kind === 'reduce' ? '↓' : '✖'} ${L() ? c[1] : c[2]} — <i>${tag}</i><br><span style="color:var(--mute)">${L() ? es : en}</span></li>`;
+    });
+    o('report').innerHTML = `<b>${L() ? 'Con esta herramienta:' : 'With this tool:'}</b><ul style="margin:.4em 0 0;padding-left:1.2em">${rows.join('')}</ul>`;
+  }
+  document.addEventListener('langchange', build); build();
+})();
+</script>
+<div class="note"><p><span class="es">Las estrategias de la columna derecha son orientativas: describen ideas generales de conversión que aparecen en la literatura sobre UVL (por ejemplo, el trabajo sobre niveles de lenguaje y estrategias de conversión del parser de UVL). Qué reducciones implementa cada herramienta, y con qué garantías, depende de la herramienta.</span><span class="en">The strategies in the right column are indicative: they describe general conversion ideas found in the UVL literature (for example, the work on language levels and conversion strategies for the UVL parser). Which reductions each tool implements, and with which guarantees, is tool-dependent.</span></p></div>
+
+<h2 id="reduction"><span class="es">Reducción de nivel en la práctica</span><span class="en">Level reduction in practice</span></h2>
+<p><span class="es">Reducir un modelo es reescribirlo usando solo construcciones de un nivel inferior, idealmente <b>conservando exactamente el conjunto de configuraciones</b>. Veamos los dos casos más comunes con laboratorios que puedes comparar.</span><span class="en">Reducing a model means rewriting it using only constructs of a lower level, ideally <b>preserving exactly the set of configurations</b>. Let us see the two most common cases with labs you can compare.</span></p>
+<h3><span class="es">1. Eliminar una cardinalidad de grupo</span><span class="en">1. Eliminating a group cardinality</span></h3>
+<p><span class="es">Una pizza con exactamente dos ingredientes de tres, usando <code>Boolean.group-cardinality</code>:</span><span class="en">A pizza with exactly two toppings out of three, using <code>Boolean.group-cardinality</code>:</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis" data-title-es="Con [2..2]" data-title-en="With [2..2]">
+include
+    Boolean.group-cardinality
+
+features
+    Pizza
+        mandatory
+            Toppings
+                [2..2]
+                    Cheese
+                    Ham
+                    Olives
+</script>
+<p><span class="es">La misma semántica en <code>Boolean</code> puro: un grupo <code>or</code> (al menos uno) más dos restricciones: «no los tres» (como mucho 2) y «si hay ingredientes, al menos una pareja» (al menos 2). Las pestañas Todas de ambos laboratorios deben mostrar las mismas 3 configuraciones:</span><span class="en">The same semantics in pure <code>Boolean</code>: an <code>or</code> group (at least one) plus two constraints: “not all three” (at most 2) and “if there are toppings, at least one pair” (at least 2). The All tabs of both labs must show the same 3 configurations:</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis" data-title-es="Reducido a Boolean" data-title-en="Reduced to Boolean">
+include
+    Boolean
+
+features
+    Pizza
+        mandatory
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Olives
+
+constraints
+    !(Cheese & Ham & Olives)
+    Toppings => (Cheese & Ham) | (Cheese & Olives) | (Ham & Olives)
+</script>
+<p><span class="es">Los casos particulares son aún más sencillos: <code>[1..1]</code> es <code>alternative</code>, <code>[1..*]</code> (o <code>[1..k]</code> con <i>k</i> hijos) es <code>or</code>, y <code>[0..*]</code> equivale a un grupo <code>optional</code>. Para cardinalidades generales con muchos hijos, enumerar subconjuntos crece rápido; las herramientas serias usan codificaciones de cardinalidad compactas (contadores secuenciales, redes de ordenación) con variables auxiliares, como verás en la lección 07.</span><span class="en">The special cases are even simpler: <code>[1..1]</code> is <code>alternative</code>, <code>[1..*]</code> (or <code>[1..k]</code> with <i>k</i> children) is <code>or</code>, and <code>[0..*]</code> is equivalent to an <code>optional</code> group. For general cardinalities with many children, enumerating subsets grows quickly; serious tools use compact cardinality encodings (sequential counters, sorting networks) with auxiliary variables, as you will see in lesson 07.</span></p>
+<h3><span class="es">2. Desplegar una cardinalidad de feature</span><span class="en">2. Unrolling a feature cardinality</span></h3>
+<p><span class="es">Una aplicación con hasta dos cachés, cada una con su política. Con clones:</span><span class="en">An application with up to two caches, each with its own policy. With clones:</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis" data-title-es="Con clones (abstracción del motor)" data-title-en="With clones (engine abstraction)">
+include
+    Arithmetic.feature-cardinality
+
+features
+    App
+        optional
+            Cache cardinality [0..2]
+                alternative
+                    LRU
+                    LFU
+</script>
+<p><span class="es">El motor del curso abstrae el clon a presencia y da 3 configuraciones, perdiendo la información de «dos cachés distintas». Desplegando el clon en dos copias explícitas, con una restricción de <b>ruptura de simetría</b> (<code>Cache_2 =&gt; Cache_1</code>: no tiene sentido tener «solo la segunda»), el modelo booleano resultante sí distingue cuántas cachés hay:</span><span class="en">The course engine abstracts the clone to presence and gives 3 configurations, losing the information of “two different caches”. Unrolling the clone into two explicit copies, with a <b>symmetry-breaking</b> constraint (<code>Cache_2 =&gt; Cache_1</code>: having “only the second one” makes no sense), the resulting Boolean model does distinguish how many caches there are:</span></p>
+<script type="text/uvl" data-lab data-tabs="all,analysis" data-title-es="Clon desplegado" data-title-en="Unrolled clone">
+features
+    App
+        optional
+            Cache_1
+                alternative
+                    LRU_1
+                    LFU_1
+            Cache_2
+                alternative
+                    LRU_2
+                    LFU_2
+
+constraints
+    Cache_2 => Cache_1
+</script>
+<div class="pro"><p><span class="es">Este modelo tiene 7 configuraciones: sin caché (1), una caché (2) y dos cachés (2 × 2 = 4). Pero ¿son distintas «LRU + LFU» y «LFU + LRU»? Si las instancias son intercambiables, sobra una y el recuento correcto sería 6; habría que añadir otra restricción de orden (por ejemplo <code>Cache_2 &amp; LRU_2 =&gt; LRU_1</code>). Si cada instancia tiene identidad (la caché 1 es la de lectura y la 2 la de escritura), 7 es correcto. Contar con clones obliga a decidir qué se considera «la misma configuración», y las herramientas no siempre lo deciden igual.</span><span class="en">This model has 7 configurations: no cache (1), one cache (2) and two caches (2 × 2 = 4). But are “LRU + LFU” and “LFU + LRU” different? If the instances are interchangeable, one is redundant and the right count would be 6; another ordering constraint would be needed (for example <code>Cache_2 &amp; LRU_2 =&gt; LRU_1</code>). If each instance has an identity (cache 1 is the read cache and 2 the write cache), 7 is correct. Counting with clones forces you to decide what counts as “the same configuration”, and tools do not always decide the same way.</span></p></div>
+
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">¿Qué grupo booleano es equivalente a <code>[1..1]</code>?</span><span class="en">Which Boolean group is equivalent to <code>[1..1]</code>?</span></p>
+<ol><li><code>alternative</code></li><li><code>or</code></li><li><code>mandatory</code></li><li><code>optional</code></li></ol>
+<p class="why"><span class="es">Exactamente un hijo cuando el padre está seleccionado: es la definición de grupo alternativo (XOR).</span><span class="en">Exactly one child when the parent is selected: that is the definition of an alternative (XOR) group.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">¿Por qué <code>Node cardinality [1..*]</code> no se puede desplegar a un modelo booleano equivalente?</span><span class="en">Why can't <code>Node cardinality [1..*]</code> be unrolled into an equivalent Boolean model?</span></p>
+<ol><li><span class="es">Porque <code>*</code> no es sintaxis válida.</span><span class="en">Because <code>*</code> is not valid syntax.</span></li><li><span class="es">Porque los clones no pueden tener hijos.</span><span class="en">Because clones cannot have children.</span></li><li><span class="es">Porque no hay máximo: haría falta un número infinito de copias.</span><span class="en">Because there is no maximum: an infinite number of copies would be needed.</span></li></ol>
+<p class="why"><span class="es">Un modelo booleano tiene un número finito de variables. Con un máximo finito <i>k</i> se despliegan <i>k</i> copias; con <code>*</code> solo cabe fijar un máximo artificial (una aproximación) o usar herramientas que razonen sobre clones directamente.</span><span class="en">A Boolean model has a finite number of variables. With a finite maximum <i>k</i> you unroll <i>k</i> copies; with <code>*</code> you can only fix an artificial maximum (an approximation) or use tools that reason about clones directly.</span></p>
+</div>
+
+<h2 id="namespace"><span class="es">Namespaces</span><span class="en">Namespaces</span></h2>
+<p><span class="es">La primera línea de un modelo puede ser <code>namespace</code> seguido de un nombre. El namespace <b>identifica el modelo</b>: es el nombre con el que otros modelos lo conocen, el que muestran repositorios como UVLHub y el que suelen usar las herramientas al exportar. No cambia las configuraciones válidas.</span><span class="en">The first line of a model can be <code>namespace</code> followed by a name. The namespace <b>identifies the model</b>: it is the name other models know it by, the one shown by repositories such as UVLHub and the one tools usually use when exporting. It does not change the valid configurations.</span></p>
+<pre class="code uvl">
+namespace Sandwich
+
+features
+    Sandwich
+        mandatory
+            Bread
+</pre>
+<div class="tip"><p><span class="es">Buena práctica: usa como namespace el mismo nombre que el fichero (<code>Sandwich.uvl</code> → <code>namespace Sandwich</code>) y, normalmente, que la raíz. Así nadie tiene que adivinar nada al importarlo.</span><span class="en">Good practice: use the same name as the file for the namespace (<code>Sandwich.uvl</code> → <code>namespace Sandwich</code>) and, usually, as the root. That way nobody has to guess anything when importing it.</span></p></div>
+
+<h2 id="imports"><span class="es">Imports: componer modelos a partir de submodelos</span><span class="en">Imports: composing models from submodels</span></h2>
+<p><span class="es">Un modelo industrial puede tener miles de features mantenidas por equipos diferentes. UVL permite <b>descomponerlo</b> en submodelos, cada uno en su fichero, y <b>componerlos</b> desde un modelo principal con la sección <code>imports</code>. Cada línea importa un modelo y, opcionalmente, le da un <b>alias</b> con <code>as</code>:</span><span class="en">An industrial model can have thousands of features maintained by different teams. UVL lets you <b>decompose</b> it into submodels, each in its own file, and <b>compose</b> them from a main model with the <code>imports</code> section. Each line imports a model and, optionally, gives it an <b>alias</b> with <code>as</code>:</span></p>
+<pre class="code">
+importLine : ns=reference ('as' alias=reference)? NEWLINE ;
+</pre>
+<p><span class="es">Este es, adaptado, el ejemplo de la documentación oficial de UVL. El submodelo de salsas vive en su propio fichero, dentro de una carpeta <code>submodels</code>:</span><span class="en">This is, adapted, the example from the official UVL documentation. The sauces submodel lives in its own file, inside a <code>submodels</code> folder:</span></p>
+<div class="two" style="align-items:start">
+<div>
+<p style="margin:.2em 0;font:700 .85rem var(--mono);color:var(--mute)">submodels/Sauces.uvl</p>
+<pre class="code uvl">
+features
+    Type
+        alternative
+            Ketchup
+            Mustard
+</pre>
+</div>
+<div>
+<p style="margin:.2em 0;font:700 .85rem var(--mono);color:var(--mute)">Sandwich.uvl</p>
+<pre class="code uvl">
+namespace Sandwich
+
+imports
+    submodels.Sauces as Sauce
+
+features
+    Sandwich
+        mandatory
+            Bread
+        optional
+            Sauce.Type
+            Cheese
+
+constraints
+    Sauce.Ketchup =&gt; Cheese
+</pre>
+</div>
+</div>
+<p><span class="es">Tres cosas que observar:</span><span class="en">Three things to notice:</span></p>
+<ul>
+<li><span class="es"><b>La ruta.</b> <code>submodels.Sauces</code> corresponde al fichero <code>submodels/Sauces.uvl</code>: los puntos separan carpetas. Cómo se resuelve exactamente la ruta (relativa a qué directorio, extensiones…) lo decide cada herramienta.</span><span class="en"><b>The path.</b> <code>submodels.Sauces</code> corresponds to the file <code>submodels/Sauces.uvl</code>: dots separate folders. Exactly how the path is resolved (relative to which directory, extensions…) is up to each tool.</span></li>
+<li><span class="es"><b>El alias.</b> <code>as Sauce</code> da un nombre corto. Todo lo del submodelo se referencia con el prefijo: <code>Sauce.Ketchup</code>, <code>Sauce.Mustard</code>. Sin alias, el prefijo sería el nombre importado completo. Los alias también evitan choques: dos submodelos pueden tener una feature <code>Type</code> sin conflicto.</span><span class="en"><b>The alias.</b> <code>as Sauce</code> gives a short name. Everything in the submodel is referenced with the prefix: <code>Sauce.Ketchup</code>, <code>Sauce.Mustard</code>. Without an alias, the prefix would be the full imported name. Aliases also avoid clashes: two submodels can each have a <code>Type</code> feature without conflict.</span></li>
+<li><span class="es"><b>El punto de enganche.</b> La raíz del submodelo (<code>Type</code>) se coloca en el árbol del modelo principal escribiendo <code>Sauce.Type</code> donde quieras, con la relación que quieras (aquí, opcional). Todo su subárbol queda colgado ahí. Las restricciones del principal pueden referirse a features del submodelo.</span><span class="en"><b>The attachment point.</b> The submodel's root (<code>Type</code>) is placed in the main model's tree by writing <code>Sauce.Type</code> wherever you want, with whatever relationship you want (here, optional). Its whole subtree hangs from there. The main model's constraints can refer to features of the submodel.</span></li>
+</ul>
+<p><span class="es">Semánticamente, el resultado es el modelo «aplanado»: como si hubieras pegado el árbol de <code>Sauces.uvl</code> bajo <code>Sandwich</code>. Su recuento sería: Bread fija × (sin salsa, Ketchup, Mustard) × (con o sin queso), menos «Ketchup sin queso» = 3 × 2 − 1 = 5.</span><span class="en">Semantically, the result is the “flattened” model: as if you had pasted the tree of <code>Sauces.uvl</code> under <code>Sandwich</code>. Its count would be: Bread fixed × (no sauce, Ketchup, Mustard) × (with or without cheese), minus “Ketchup without cheese” = 3 × 2 − 1 = 5.</span></p>
+<div class="warn"><p><span class="es"><b>Límite del motor del curso:</b> los laboratorios funcionan en el navegador con un único fichero, así que <b>los submodelos no se cargan</b>. El motor analiza la sección <code>imports</code>, trata <code>Sauce.Type</code> como una hoja normal y <b>ignora (con aviso)</b> las restricciones que mencionan features importadas. Por eso el laboratorio de abajo da 4 configuraciones en lugar de 5. Para analizar modelos compuestos de verdad necesitas una herramienta que resuelva los imports (consulta su documentación; repasamos el ecosistema en la lección 09).</span><span class="en"><b>Course engine limit:</b> the labs run in the browser on a single file, so <b>submodels are not loaded</b>. The engine parses the <code>imports</code> section, treats <code>Sauce.Type</code> as an ordinary leaf and <b>ignores (with a warning)</b> constraints that mention imported features. That is why the lab below gives 4 configurations instead of 5. To analyse real composed models you need a tool that resolves imports (check its documentation; we review the ecosystem in lesson 09).</span></p></div>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-title-es="Modelo compuesto (sin cargar el submodelo)" data-title-en="Composed model (submodel not loaded)">
+namespace Sandwich
+
+imports
+    submodels.Sauces as Sauce
+
+features
+    Sandwich
+        mandatory
+            Bread
+        optional
+            Sauce.Type
+            Cheese
+
+constraints
+    Sauce.Ketchup => Cheese
+</script>
+<p><span class="es">Para comprobar a mano el recuento aplanado, aquí tienes el resultado de pegar el submodelo dentro del principal (lo que haría una herramienta de composición). Ahora sí salen 5:</span><span class="en">To check the flattened count by hand, here is the result of pasting the submodel into the main one (what a composition tool would do). Now you do get 5:</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram" data-title-es="Modelo aplanado" data-title-en="Flattened model">
+namespace Sandwich
+
+features
+    Sandwich
+        mandatory
+            Bread
+        optional
+            Type
+                alternative
+                    Ketchup
+                    Mustard
+            Cheese
+
+constraints
+    Ketchup => Cheese
+</script>
+
+<h3><span class="es">Un ejemplo de descomposición más grande</span><span class="en">A bigger decomposition example</span></h3>
+<p><span class="es">Así podría organizarse la línea de producto de un coche entre tres equipos. Cada equipo es dueño de su fichero; el modelo principal solo ensambla y añade las reglas que cruzan fronteras entre equipos:</span><span class="en">This is how a car product line could be organised among three teams. Each team owns its file; the main model only assembles them and adds the rules that cross team boundaries:</span></p>
+<div class="two" style="align-items:start">
+<div>
+<p style="margin:.2em 0;font:700 .85rem var(--mono);color:var(--mute)">powertrain/Engine.uvl</p>
+<pre class="code uvl">
+namespace Engine
+
+features
+    Engine {abstract, owner 'powertrain'}
+        alternative
+            Petrol
+            Diesel
+            Electric
+                optional
+                    FastCharge
+</pre>
+<p style="margin:.2em 0;font:700 .85rem var(--mono);color:var(--mute)">body/Comfort.uvl</p>
+<pre class="code uvl">
+namespace Comfort
+
+features
+    Comfort {abstract, owner 'interior'}
+        optional
+            HeatedSeats
+            Sunroof
+            TowBar
+</pre>
+</div>
+<div>
+<p style="margin:.2em 0;font:700 .85rem var(--mono);color:var(--mute)">Car.uvl</p>
+<pre class="code uvl">
+namespace Car
+
+include
+    Boolean
+
+imports
+    powertrain.Engine as E
+    body.Comfort as C
+
+features
+    Car {abstract}
+        mandatory
+            E.Engine
+            C.Comfort
+        optional
+            Navigation
+
+constraints
+    E.Electric =&gt; !C.TowBar
+    C.HeatedSeats =&gt; !E.Petrol | Navigation
+</pre>
+</div>
+</div>
+<div class="pro"><p><span class="es"><b>Cuándo descomponer.</b> Divide por <b>propiedad</b> (qué equipo mantiene qué) y por <b>reutilización</b> (un submodelo de «Conectividad» compartido por varias líneas de producto). Intenta que las restricciones entre submodelos sean pocas y vivan en el modelo que los compone: si un submodelo necesita mencionar features de otro, probablemente la frontera está mal trazada.</span><span class="en"><b>When to decompose.</b> Split by <b>ownership</b> (which team maintains what) and by <b>reuse</b> (a “Connectivity” submodel shared by several product lines). Try to keep cross-submodel constraints few and living in the composing model: if a submodel needs to mention features of another, the boundary is probably drawn in the wrong place.</span></p></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Con <code>imports</code> <code>hw.Network as Net</code>, ¿cómo te refieres a la feature <code>Wifi</code> del submodelo dentro de una restricción?</span><span class="en">With <code>imports</code> <code>hw.Network as Net</code>, how do you refer to the submodel's <code>Wifi</code> feature in a constraint?</span></p>
+<ol><li><code>Wifi</code></li><li><code>Net.Wifi</code></li><li><code>hw.Network.Wifi</code> <span class="es">obligatoriamente</span><span class="en">necessarily</span></li><li><code>import(Net).Wifi</code></li></ol>
+<p class="why"><span class="es">El alias se usa como prefijo: <code>Net.Wifi</code>. Para eso existe el alias: nombres cortos y sin choques.</span><span class="en">The alias is used as a prefix: <code>Net.Wifi</code>. That is what the alias is for: short names without clashes.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿Cuál es el orden correcto de las secciones de un fichero UVL?</span><span class="en">What is the correct order of the sections of a UVL file?</span></p>
+<ol><li><code>features</code> → <code>imports</code> → <code>constraints</code></li><li><code>include</code> → <code>namespace</code> → <code>features</code></li><li><code>imports</code> → <code>include</code> → <code>features</code></li><li><code>namespace</code> → <code>include</code> → <code>imports</code> → <code>features</code> → <code>constraints</code></li></ol>
+<p class="why"><span class="es">Es el orden de la gramática. Todas las secciones son opcionales, pero no se pueden reordenar.</span><span class="en">That is the grammar's order. Every section is optional, but they cannot be reordered.</span></p>
+</div>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Pizza","Toppings","Cheese","Ham","Olives","Pineapple"],"groups":{"Toppings":"[1..2]"},"levels":["Boolean.group-cardinality"],"count":10}'>
+<h4><span class="es">1 · Entre uno y dos ingredientes</span><span class="en">1 · Between one and two toppings</span></h4>
+<p><span class="es">Cambia el grupo de ingredientes para que haya que elegir entre 1 y 2, y declara en un <code>include</code> el nivel menor que eso requiere. Deberías obtener 10 configuraciones (4 de un ingrediente + 6 parejas).</span><span class="en">Change the toppings group so that between 1 and 2 must be chosen, and declare in an <code>include</code> the minor level this requires. You should get 10 configurations (4 single toppings + 6 pairs).</span></p>
+<script type="text/uvl" data-lab>
+features
+    Pizza
+        mandatory
+            Toppings
+                or
+                    Cheese
+                    Ham
+                    Olives
+                    Pineapple
+</script>
+<p class="hint"><span class="es">Sustituye <code>or</code> por <code>[1..2]</code> y añade al principio <code>include</code> con <code>Boolean.group-cardinality</code> indentado debajo.</span><span class="en">Replace <code>or</code> with <code>[1..2]</code> and add at the top an <code>include</code> with <code>Boolean.group-cardinality</code> indented below it.</span></p>
+<script type="text/plain" class="solution">
+include
+    Boolean.group-cardinality
+
+features
+    Pizza
+        mandatory
+            Toppings
+                [1..2]
+                    Cheese
+                    Ham
+                    Olives
+                    Pineapple
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Drone","Camera","Lidar","Thermal","Speaker"],"attrs":{"Camera.weight":3,"Lidar.weight":5,"Thermal.weight":4,"Speaker.weight":1},"levels":["Arithmetic.aggregate-function"],"never":[["Lidar","Thermal"]],"count":11}'>
+<h4><span class="es">2 · La carga útil del dron</span><span class="en">2 · The drone payload</span></h4>
+<p><span class="es">Un dron carga como máximo 8 kg. Pesos: <code>Camera</code> 3, <code>Lidar</code> 5, <code>Thermal</code> 4, <code>Speaker</code> 1. Añade los pesos, la restricción con <code>sum</code> y un <code>include</code> con el nivel menor adecuado. Esperado: 11 configuraciones.</span><span class="en">A drone carries at most 8 kg. Weights: <code>Camera</code> 3, <code>Lidar</code> 5, <code>Thermal</code> 4, <code>Speaker</code> 1. Add the weights, the constraint with <code>sum</code> and an <code>include</code> with the right minor level. Expected: 11 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Drone {abstract}
+        optional
+            Camera
+            Lidar
+            Thermal
+            Speaker
+</script>
+<p class="hint"><span class="es"><code>include</code> → <code>Arithmetic.aggregate-function</code>; atributos <code>{weight 3}</code>…; restricción <code>sum(weight) &lt;= 8</code>.</span><span class="en"><code>include</code> → <code>Arithmetic.aggregate-function</code>; attributes <code>{weight 3}</code>…; constraint <code>sum(weight) &lt;= 8</code>.</span></p>
+<script type="text/plain" class="solution">
+include
+    Arithmetic.aggregate-function
+
+features
+    Drone {abstract}
+        optional
+            Camera {weight 3}
+            Lidar {weight 5}
+            Thermal {weight 4}
+            Speaker {weight 1}
+
+constraints
+    sum(weight) <= 8
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["App","Sync"],"attrs":{"App.label":"Notes","Sync.label":"Cloud sync"},"levels":["Type.string-constraints"],"count":4}'>
+<h4><span class="es">3 · Etiquetas cortas</span><span class="en">3 · Short labels</span></h4>
+<p><span class="es">La interfaz no puede mostrar etiquetas de más de 12 caracteres. Añade las etiquetas <code>App</code> = <code>'Notes'</code> y <code>Sync</code> = <code>'Cloud sync'</code> como atributo <code>label</code>, y una restricción «si hay Sync, su etiqueta mide como mucho 12». Declara el nivel menor de cadenas. Esperado: 4 configuraciones.</span><span class="en">The UI cannot display labels longer than 12 characters. Add the labels <code>App</code> = <code>'Notes'</code> and <code>Sync</code> = <code>'Cloud sync'</code> as a <code>label</code> attribute, and a constraint “if there is Sync, its label is at most 12 long”. Declare the string minor level. Expected: 4 configurations.</span></p>
+<script type="text/uvl" data-lab>
+features
+    App
+        optional
+            Sync
+            Dark
+</script>
+<p class="hint"><span class="es"><code>Sync {label 'Cloud sync'}</code>, <code>Sync =&gt; len(Sync.label) &lt;= 12</code> y <code>include</code> con <code>Type.string-constraints</code>.</span><span class="en"><code>Sync {label 'Cloud sync'}</code>, <code>Sync =&gt; len(Sync.label) &lt;= 12</code> and an <code>include</code> with <code>Type.string-constraints</code>.</span></p>
+<script type="text/plain" class="solution">
+include
+    Type.string-constraints
+
+features
+    App {label 'Notes'}
+        optional
+            Sync {label 'Cloud sync'}
+            Dark
+
+constraints
+    Sync => len(Sync.label) <= 12
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Sandwich","Bread","Sauce.Type","Cheese"],"root":"Sandwich","count":4}'>
+<h4><span class="es">4 · Componer con un submodelo</span><span class="en">4 · Compose with a submodel</span></h4>
+<p><span class="es">Reescribe el modelo para que la salsa venga del submodelo <code>submodels.Sauces</code> importado con el alias <code>Sauce</code>: borra la rama <code>Type</code> local, engancha <code>Sauce.Type</code> como opcional y reescribe la restricción para que use <code>Sauce.Ketchup</code>. El motor no carga el submodelo, así que esperamos 4 configuraciones (y un aviso por la restricción ignorada).</span><span class="en">Rewrite the model so the sauce comes from the submodel <code>submodels.Sauces</code> imported with the alias <code>Sauce</code>: delete the local <code>Type</code> branch, attach <code>Sauce.Type</code> as optional and rewrite the constraint to use <code>Sauce.Ketchup</code>. The engine does not load the submodel, so we expect 4 configurations (and a warning for the ignored constraint).</span></p>
+<script type="text/uvl" data-lab>
+namespace Sandwich
+
+features
+    Sandwich
+        mandatory
+            Bread
+        optional
+            Type
+                alternative
+                    Ketchup
+                    Mustard
+            Cheese
+
+constraints
+    Ketchup => Cheese
+</script>
+<p class="hint"><span class="es">Tras el namespace: <code>imports</code> y, indentado, <code>submodels.Sauces as Sauce</code>. En el árbol, <code>Sauce.Type</code> en lugar de toda la rama <code>Type</code>.</span><span class="en">After the namespace: <code>imports</code> and, indented, <code>submodels.Sauces as Sauce</code>. In the tree, <code>Sauce.Type</code> instead of the whole <code>Type</code> branch.</span></p>
+<script type="text/plain" class="solution">
+namespace Sandwich
+
+imports
+    submodels.Sauces as Sauce
+
+features
+    Sandwich
+        mandatory
+            Bread
+        optional
+            Sauce.Type
+            Cheese
+
+constraints
+    Sauce.Ketchup => Cheese
+</script>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<pre class="code uvl">
+namespace Car                         // identifies the model
+
+include                               // levels the model uses
+    Boolean.group-cardinality
+    Arithmetic.aggregate-function
+
+imports                               // submodels, with optional aliases
+    powertrain.Engine as E
+
+features
+    Car
+        mandatory
+            E.Engine                  // attach the imported root
+        [1..2]
+            Radio {price 200}
+            Navigation {price 600}
+
+constraints
+    E.Electric =&gt; Navigation         // reference imported features
+    sum(price) &lt;= 700
+</pre>
+<ul>
+<li><span class="es">Niveles mayores anidados: <code>Boolean</code> ⊂ <code>Arithmetic</code> ⊂ <code>Type</code>.</span><span class="en">Nested major levels: <code>Boolean</code> ⊂ <code>Arithmetic</code> ⊂ <code>Type</code>.</span></li>
+<li><span class="es">Niveles menores: <code>group-cardinality</code>, <code>feature-cardinality</code>, <code>aggregate-function</code>, <code>string-constraints</code>; <code>.*</code> los incluye todos los de un nivel mayor.</span><span class="en">Minor levels: <code>group-cardinality</code>, <code>feature-cardinality</code>, <code>aggregate-function</code>, <code>string-constraints</code>; <code>.*</code> includes all those of a major level.</span></li>
+<li><span class="es"><code>include</code> es un contrato: permite a las herramientas aceptar, reducir o rechazar un modelo con un mensaje claro.</span><span class="en"><code>include</code> is a contract: it lets tools accept, reduce or reject a model with a clear message.</span></li>
+<li><span class="es">Reducir es reescribir en un nivel inferior conservando las configuraciones: cardinalidades de grupo → or/alternative + restricciones; clones finitos → copias desplegadas.</span><span class="en">Reducing is rewriting at a lower level preserving the configurations: group cardinalities → or/alternative + constraints; finite clones → unrolled copies.</span></li>
+<li><span class="es"><code>imports</code> + alias componen submodelos; se referencian como <code>alias.Feature</code> en el árbol y en las restricciones.</span><span class="en"><code>imports</code> + aliases compose submodels; they are referenced as <code>alias.Feature</code> in the tree and in constraints.</span></li>
+</ul>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Tu herramienta solo soporta <code>Boolean</code> y recibes un modelo con <code>include</code> <code>Boolean.group-cardinality</code>. ¿Qué es lo más razonable?</span><span class="en">Your tool only supports <code>Boolean</code> and you receive a model with <code>include</code> <code>Boolean.group-cardinality</code>. What is most reasonable?</span></p>
+<ol><li><span class="es">Ignorar las cardinalidades y tratarlas como <code>or</code>.</span><span class="en">Ignore the cardinalities and treat them as <code>or</code>.</span></li><li><span class="es">Fallar con un error de sintaxis.</span><span class="en">Fail with a syntax error.</span></li><li><span class="es">Reducir cada <code>[n..m]</code> a un grupo booleano más restricciones equivalentes, o rechazar el modelo explicando el nivel que falta.</span><span class="en">Reduce each <code>[n..m]</code> to a Boolean group plus equivalent constraints, or reject the model explaining the missing level.</span></li></ol>
+<p class="why"><span class="es">La cardinalidad de grupo tiene una reducción exacta a lógica booleana. Ignorarla cambiaría silenciosamente el conjunto de configuraciones, que es lo peor que puede hacer una herramienta.</span><span class="en">Group cardinality has an exact reduction to Boolean logic. Ignoring it would silently change the set of configurations, which is the worst thing a tool can do.</span></p>
+</div>
+</main>
+</body>
+</html>

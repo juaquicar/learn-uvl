@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 · Feature models — learnUVL</title>
+<meta name="description" content="Feature models from scratch: the feature tree, FODA notation, group types, abstract features, cross-tree constraints, formal semantics, counting configurations by hand and decision propagation.">
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/uvl.js"></script>
+<script src="../assets/ui.js"></script>
+<style>
+.foda { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin:1.2em 0; }
+.foda figure { margin:0; background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); padding:10px; text-align:center; }
+.foda figcaption { font-size:.88rem; color:var(--mute); margin-top:4px; }
+.foda svg text { font:600 12px var(--sans); fill:var(--fg); }
+.foda .bx { fill:var(--bg3); stroke:var(--acc); stroke-width:1.4; }
+.foda .ln { stroke:var(--mute); stroke-width:1.4; fill:none; }
+.calc-row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:.4em 0; }
+.calc-row select, .calc-row input[type=number] { background:var(--bg3); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font:inherit; }
+.calc-big { font:800 1.6rem var(--mono); color:var(--gold); }
+.vchk label { display:inline-flex; align-items:center; gap:4px; margin:3px 10px 3px 0; font-family:var(--mono); font-size:.9rem; cursor:pointer; }
+.vchk .verdict { font-weight:700; margin:.5em 0; }
+.vchk .verdict.ok { color:var(--green); } .vchk .verdict.ko { color:var(--red); }
+.vchk ul { font-family:var(--mono); font-size:.85rem; color:var(--mute); }
+.math { font-family:var(--mono); background:var(--bg2); border:1px solid var(--line); border-radius:8px; padding:.6em 1em; margin:.8em 0; overflow-x:auto; white-space:pre; }
+</style>
+</head>
+<body data-page="lesson" data-lesson="02-feature-models">
+<main>
+<div class="kicker">Lección 02 · Lesson 02</div>
+<h1><span class="es">Modelos de características</span><span class="en">Feature models</span></h1>
+<p class="lead"><span class="es">Un modelo de características (<i>feature model</i>) es un árbol de opciones más un puñado de reglas. Con muy poca notación describe conjuntos de configuraciones astronómicos. En esta lección aprenderás a leerlo, a darle un significado preciso y a contar sus configuraciones con lápiz y papel antes de dejar que lo haga una máquina.</span><span class="en">A feature model is a tree of options plus a handful of rules. With very little notation it describes astronomically large sets of configurations. In this lesson you will learn to read one, to give it a precise meaning and to count its configurations with pencil and paper before letting a machine do it.</span></p>
+
+<div class="objectives"><h4><span class="es">Al terminar sabrás</span><span class="en">By the end you will know</span></h4><ul>
+<li><span class="es">Las piezas del árbol: raíz, padre, hijo, hoja, grupo.</span><span class="en">The pieces of the tree: root, parent, child, leaf, group.</span></li>
+<li><span class="es">La notación gráfica de FODA: obligatoria, opcional, alternativa, or y cardinalidad de grupo <code>[n..m]</code>.</span><span class="en">The FODA graphical notation: mandatory, optional, alternative, or and group cardinality <code>[n..m]</code>.</span></li>
+<li><span class="es">La diferencia entre features abstractas y concretas.</span><span class="en">The difference between abstract and concrete features.</span></li>
+<li><span class="es">Qué son las restricciones cross-tree (<i>requires</i>, <i>excludes</i>).</span><span class="en">What cross-tree constraints are (<i>requires</i>, <i>excludes</i>).</span></li>
+<li><span class="es">La semántica formal: cuándo una configuración es válida.</span><span class="en">The formal semantics: when a configuration is valid.</span></li>
+<li><span class="es">Contar configuraciones a mano con la regla del producto y de la suma.</span><span class="en">How to count configurations by hand with the product and sum rules.</span></li>
+<li><span class="es">Qué es una configuración parcial y cómo se propagan las decisiones.</span><span class="en">What a partial configuration is and how decisions propagate.</span></li>
+</ul></div>
+
+<h2 id="tree"><span class="es">El árbol de features</span><span class="en">The feature tree</span></h2>
+<p><span class="es">Un modelo de características organiza las features en un <b>árbol</b>. Cada feature, salvo una, tiene exactamente un <b>padre</b>; la única que no lo tiene es la <b>raíz</b> y representa el sistema completo (el coche, el teléfono, el kernel). Las features sin hijos son <b>hojas</b>. La relación padre-hijo significa <em>descomposición</em>: «un teléfono <i>tiene</i> pantalla», «la pantalla <i>es</i> básica, a color o HD».</span><span class="en">A feature model organises features in a <b>tree</b>. Every feature except one has exactly one <b>parent</b>; the only one without a parent is the <b>root</b>, which stands for the whole system (the car, the phone, the kernel). Features with no children are <b>leaves</b>. The parent-child relation means <em>decomposition</em>: “a phone <i>has</i> a screen”, “the screen <i>is</i> basic, colour or HD”.</span></p>
+<p><span class="es">Los hijos de una feature no cuelgan sueltos: se reúnen en <b>grupos</b>, y el tipo de grupo dice cuántos de esos hijos se pueden (o se deben) elegir cuando el padre está elegido. Un padre puede tener varios grupos a la vez (por ejemplo, unos hijos obligatorios y otros opcionales).</span><span class="en">A feature's children do not hang loose: they are gathered in <b>groups</b>, and the group type says how many of those children may (or must) be chosen when the parent is chosen. A parent can have several groups at once (for example, some mandatory children and some optional ones).</span></p>
+
+<table>
+<tr><th><span class="es">Término</span><span class="en">Term</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th><th><span class="es">En el ejemplo de abajo</span><span class="en">In the example below</span></th></tr>
+<tr><td><span class="es">Raíz</span><span class="en">Root</span></td><td><span class="es">La feature superior; está en <b>todas</b> las configuraciones.</span><span class="en">The top feature; it is in <b>every</b> configuration.</span></td><td><code>Phone</code></td></tr>
+<tr><td><span class="es">Padre / hijo</span><span class="en">Parent / child</span></td><td><span class="es">Relación de descomposición: el hijo refina al padre.</span><span class="en">Decomposition relation: the child refines the parent.</span></td><td><code>Screen</code> → <code>HD</code></td></tr>
+<tr><td><span class="es">Hoja</span><span class="en">Leaf</span></td><td><span class="es">Feature sin hijos.</span><span class="en">Feature with no children.</span></td><td><code>Calls</code>, <code>GPS</code>, <code>Camera</code></td></tr>
+<tr><td><span class="es">Grupo</span><span class="en">Group</span></td><td><span class="es">Conjunto de hermanos con una regla de selección común.</span><span class="en">Set of siblings sharing a selection rule.</span></td><td><span class="es"><code>alternative</code> bajo <code>Screen</code></span><span class="en"><code>alternative</code> under <code>Screen</code></span></td></tr>
+<tr><td><span class="es">Subárbol</span><span class="en">Subtree</span></td><td><span class="es">Una feature con todos sus descendientes.</span><span class="en">A feature with all its descendants.</span></td><td><code>Media</code> + <code>Camera</code> + <code>MP3</code></td></tr>
+</table>
+
+<p><span class="es">Este es el ejemplo clásico de la literatura (el teléfono móvil de Benavides et al.). Mira el diagrama, abre la pestaña <b>Lógica</b> y observa que cada línea del árbol se convierte en una pequeña fórmula.</span><span class="en">This is the classic example from the literature (the mobile phone of Benavides et al.). Look at the diagram, open the <b>Logic</b> tab and notice how every line of the tree turns into a small formula.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,logic,all" data-height="330">
+features
+    Phone
+        mandatory
+            Calls
+            Screen
+                alternative
+                    Basic
+                    Color
+                    HD
+        optional
+            GPS
+            Media
+                or
+                    Camera
+                    MP3
+</script>
+<div class="note"><p><span class="es">No te preocupes todavía por la sintaxis exacta: la lección 03 la cubre entera. Por ahora basta con saber que la indentación marca la jerarquía y que las palabras <code>mandatory</code>, <code>optional</code>, <code>alternative</code> y <code>or</code> abren un grupo de hijos.</span><span class="en">Do not worry about the exact syntax yet: lesson 03 covers it completely. For now it is enough to know that indentation marks the hierarchy and that the words <code>mandatory</code>, <code>optional</code>, <code>alternative</code> and <code>or</code> open a group of children.</span></p></div>
+
+<h2 id="foda"><span class="es">La notación gráfica de FODA</span><span class="en">The FODA graphical notation</span></h2>
+<p><span class="es">Desde FODA (1990) los modelos se dibujan con unos pocos símbolos que hoy usan FeatureIDE, flamapy y prácticamente todos los artículos. Conviene reconocerlos a primera vista: verás estos diagramas en papers, en herramientas y en los laboratorios de este curso.</span><span class="en">Since FODA (1990), models are drawn with a few symbols used today by FeatureIDE, flamapy and practically every paper. It pays to recognise them at a glance: you will see these diagrams in papers, in tools and in the labs of this course.</span></p>
+
+<div class="foda">
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="mandatory">
+<rect class="bx" x="65" y="8" width="70" height="26" rx="6"/><text x="100" y="25" text-anchor="middle">P</text>
+<line class="ln" x1="100" y1="34" x2="60" y2="86"/><line class="ln" x1="100" y1="34" x2="140" y2="86"/>
+<circle cx="60" cy="86" r="5" style="fill:var(--fg)"/><circle cx="140" cy="86" r="5" style="fill:var(--fg)"/>
+<rect class="bx" x="35" y="91" width="50" height="24" rx="6"/><text x="60" y="107" text-anchor="middle">A</text>
+<rect class="bx" x="115" y="91" width="50" height="24" rx="6"/><text x="140" y="107" text-anchor="middle">B</text>
+</svg>
+<figcaption><b>mandatory</b> · <span class="es">círculo relleno: si P está, A y B están.</span><span class="en">filled circle: if P is in, A and B are in.</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="optional">
+<rect class="bx" x="65" y="8" width="70" height="26" rx="6"/><text x="100" y="25" text-anchor="middle">P</text>
+<line class="ln" x1="100" y1="34" x2="60" y2="86"/><line class="ln" x1="100" y1="34" x2="140" y2="86"/>
+<circle cx="60" cy="86" r="5" style="fill:var(--bg2);stroke:var(--fg);stroke-width:1.5"/><circle cx="140" cy="86" r="5" style="fill:var(--bg2);stroke:var(--fg);stroke-width:1.5"/>
+<rect class="bx" x="35" y="91" width="50" height="24" rx="6"/><text x="60" y="107" text-anchor="middle">A</text>
+<rect class="bx" x="115" y="91" width="50" height="24" rx="6"/><text x="140" y="107" text-anchor="middle">B</text>
+</svg>
+<figcaption><b>optional</b> · <span class="es">círculo hueco: A y B se eligen libremente.</span><span class="en">hollow circle: A and B are chosen freely.</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="alternative">
+<rect class="bx" x="65" y="8" width="70" height="26" rx="6"/><text x="100" y="25" text-anchor="middle">P</text>
+<line class="ln" x1="100" y1="34" x2="45" y2="91"/><line class="ln" x1="100" y1="34" x2="100" y2="91"/><line class="ln" x1="100" y1="34" x2="155" y2="91"/>
+<path d="M 81.3 53.4 A 27 27 0 0 0 118.7 53.4" style="fill:none;stroke:var(--fg);stroke-width:1.6"/>
+<rect class="bx" x="22" y="91" width="46" height="24" rx="6"/><text x="45" y="107" text-anchor="middle">A</text>
+<rect class="bx" x="77" y="91" width="46" height="24" rx="6"/><text x="100" y="107" text-anchor="middle">B</text>
+<rect class="bx" x="132" y="91" width="46" height="24" rx="6"/><text x="155" y="107" text-anchor="middle">C</text>
+</svg>
+<figcaption><b>alternative</b> · <span class="es">arco hueco: exactamente uno (XOR).</span><span class="en">hollow arc: exactly one (XOR).</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="or">
+<rect class="bx" x="65" y="8" width="70" height="26" rx="6"/><text x="100" y="25" text-anchor="middle">P</text>
+<path d="M 100 34 L 81.3 53.4 A 27 27 0 0 0 118.7 53.4 Z" style="fill:var(--fg)"/>
+<line class="ln" x1="100" y1="34" x2="45" y2="91"/><line class="ln" x1="100" y1="34" x2="100" y2="91"/><line class="ln" x1="100" y1="34" x2="155" y2="91"/>
+<rect class="bx" x="22" y="91" width="46" height="24" rx="6"/><text x="45" y="107" text-anchor="middle">A</text>
+<rect class="bx" x="77" y="91" width="46" height="24" rx="6"/><text x="100" y="107" text-anchor="middle">B</text>
+<rect class="bx" x="132" y="91" width="46" height="24" rx="6"/><text x="155" y="107" text-anchor="middle">C</text>
+</svg>
+<figcaption><b>or</b> · <span class="es">arco relleno: al menos uno.</span><span class="en">filled arc: at least one.</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="group cardinality">
+<rect class="bx" x="65" y="8" width="70" height="26" rx="6"/><text x="100" y="25" text-anchor="middle">P</text>
+<line class="ln" x1="100" y1="34" x2="45" y2="91"/><line class="ln" x1="100" y1="34" x2="100" y2="91"/><line class="ln" x1="100" y1="34" x2="155" y2="91"/>
+<path d="M 81.3 53.4 A 27 27 0 0 0 118.7 53.4" style="fill:none;stroke:var(--fg);stroke-width:1.6"/>
+<text x="148" y="58" style="fill:var(--gold);font-family:var(--mono)">[1..2]</text>
+<rect class="bx" x="22" y="91" width="46" height="24" rx="6"/><text x="45" y="107" text-anchor="middle">A</text>
+<rect class="bx" x="77" y="91" width="46" height="24" rx="6"/><text x="100" y="107" text-anchor="middle">B</text>
+<rect class="bx" x="132" y="91" width="46" height="24" rx="6"/><text x="155" y="107" text-anchor="middle">C</text>
+</svg>
+<figcaption><b>[n..m]</b> · <span class="es">cardinalidad de grupo: entre n y m hijos.</span><span class="en">group cardinality: between n and m children.</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 200 120" width="100%" height="120" role="img" aria-label="requires and excludes">
+<rect class="bx" x="10" y="14" width="50" height="24" rx="6"/><text x="35" y="30" text-anchor="middle">A</text>
+<rect class="bx" x="140" y="14" width="50" height="24" rx="6"/><text x="165" y="30" text-anchor="middle">B</text>
+<line x1="60" y1="26" x2="134" y2="26" style="stroke:var(--violet);stroke-width:1.5;stroke-dasharray:5 4"/><path d="M 134 21 L 140 26 L 134 31 Z" style="fill:var(--violet)"/>
+<text x="100" y="20" text-anchor="middle" style="fill:var(--violet)">requires</text>
+<rect class="bx" x="10" y="78" width="50" height="24" rx="6"/><text x="35" y="94" text-anchor="middle">C</text>
+<rect class="bx" x="140" y="78" width="50" height="24" rx="6"/><text x="165" y="94" text-anchor="middle">D</text>
+<line x1="66" y1="90" x2="134" y2="90" style="stroke:var(--red);stroke-width:1.5;stroke-dasharray:5 4"/><path d="M 134 85 L 140 90 L 134 95 Z M 66 85 L 60 90 L 66 95 Z" style="fill:var(--red)"/>
+<text x="100" y="84" text-anchor="middle" style="fill:var(--red)">excludes</text>
+</svg>
+<figcaption><span class="es">Restricciones cross-tree: flechas discontinuas entre ramas.</span><span class="en">Cross-tree constraints: dashed arrows between branches.</span></figcaption>
+</figure>
+</div>
+
+<table>
+<tr><th><span class="es">Notación</span><span class="en">Notation</span></th><th><span class="es">Palabra UVL</span><span class="en">UVL keyword</span></th><th><span class="es">Regla, si el padre P está elegido</span><span class="en">Rule, when parent P is selected</span></th><th><span class="es">Fórmula</span><span class="en">Formula</span></th></tr>
+<tr><td><span class="es">● círculo relleno</span><span class="en">● filled circle</span></td><td><code>mandatory</code></td><td><span class="es">Cada hijo debe estar.</span><span class="en">Every child must be in.</span></td><td><code>P ⇔ C</code> <span class="es">(por cada hijo)</span><span class="en">(per child)</span></td></tr>
+<tr><td><span class="es">○ círculo hueco</span><span class="en">○ hollow circle</span></td><td><code>optional</code></td><td><span class="es">Cada hijo puede estar o no.</span><span class="en">Each child may or may not be in.</span></td><td><code>C ⇒ P</code></td></tr>
+<tr><td><span class="es">◠ arco hueco</span><span class="en">◠ hollow arc</span></td><td><code>alternative</code></td><td><span class="es">Exactamente uno de los hijos.</span><span class="en">Exactly one of the children.</span></td><td><code>P ⇒ C₁ ∨ … ∨ Cₖ</code>, <span class="es">y a lo sumo uno</span><span class="en">and at most one</span></td></tr>
+<tr><td><span class="es">◢ arco relleno</span><span class="en">◢ filled arc</span></td><td><code>or</code></td><td><span class="es">Al menos uno de los hijos (pueden ser varios).</span><span class="en">At least one of the children (several allowed).</span></td><td><code>P ⇒ C₁ ∨ … ∨ Cₖ</code></td></tr>
+<tr><td><code>[n..m]</code></td><td><code>[n..m]</code></td><td><span class="es">Entre <i>n</i> y <i>m</i> hijos.</span><span class="en">Between <i>n</i> and <i>m</i> children.</span></td><td><code>P ⇒ n ≤ |{Cᵢ}| ≤ m</code></td></tr>
+</table>
+<p><span class="es">En <b>todos</b> los casos se cumple además que un hijo solo puede estar si está su padre: <code>C ⇒ P</code>. Por eso en un grupo <code>mandatory</code> la regla es una equivalencia: el hijo está si y solo si está el padre.</span><span class="en">In <b>every</b> case it also holds that a child can only be in if its parent is: <code>C ⇒ P</code>. That is why in a <code>mandatory</code> group the rule is an equivalence: the child is in if and only if the parent is.</span></p>
+<div class="warn"><p><span class="es">Un error clásico al leer diagramas: el círculo de <i>mandatory</i>/<i>optional</i> va en el extremo del <b>hijo</b> y describe a ese hijo concreto; el arco de <i>alternative</i>/<i>or</i> va junto al <b>padre</b> y describe al grupo entero. En UVL no hay ambigüedad: la palabra clave del grupo se escribe una vez y afecta a todos los hijos indentados debajo.</span><span class="en">A classic mistake when reading diagrams: the <i>mandatory</i>/<i>optional</i> circle sits at the <b>child</b>'s end and describes that particular child; the <i>alternative</i>/<i>or</i> arc sits next to the <b>parent</b> and describes the whole group. In UVL there is no ambiguity: the group keyword is written once and applies to every child indented below it.</span></p></div>
+
+<h3 id="g-mandatory"><span class="es">Grupo obligatorio (<code>mandatory</code>)</span><span class="en">Mandatory group (<code>mandatory</code>)</span></h3>
+<p><span class="es">Un hijo obligatorio no aporta variabilidad por sí mismo: siempre acompaña al padre. Se usa para descomponer el sistema en partes que siempre existen, y que a su vez tendrán variabilidad dentro. Este modelo tiene una sola configuración.</span><span class="en">A mandatory child adds no variability by itself: it always comes with its parent. It is used to decompose the system into parts that always exist and will in turn hold variability inside. This model has a single configuration.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,all,logic" data-side>
+features
+    Bike
+        mandatory
+            Frame
+            Wheels
+            Handlebar
+</script>
+
+<h3 id="g-optional"><span class="es">Grupo opcional (<code>optional</code>)</span><span class="en">Optional group (<code>optional</code>)</span></h3>
+<p><span class="es">Cada hijo opcional se decide de forma independiente: con <i>k</i> hijos hoja hay 2<sup><i>k</i></sup> combinaciones. Tres hojas opcionales dan 8.</span><span class="en">Each optional child is decided independently: with <i>k</i> leaf children there are 2<sup><i>k</i></sup> combinations. Three optional leaves give 8.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-side>
+features
+    Bike
+        optional
+            Bell
+            Basket
+            Lights
+</script>
+
+<h3 id="g-alternative"><span class="es">Grupo alternativo (<code>alternative</code>)</span><span class="en">Alternative group (<code>alternative</code>)</span></h3>
+<p><span class="es">Exactamente un hijo: es el «o exclusivo» generalizado. Con <i>k</i> hojas hay <i>k</i> configuraciones. Fíjate en la pestaña <b>Lógica</b>: además de «al menos uno» aparece «a lo sumo uno».</span><span class="en">Exactly one child: the generalised “exclusive or”. With <i>k</i> leaves there are <i>k</i> configurations. Look at the <b>Logic</b> tab: besides “at least one” there is “at most one”.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-side>
+features
+    Bike
+        mandatory
+            Frame
+                alternative
+                    Steel
+                    Aluminium
+                    Carbon
+</script>
+
+<h3 id="g-or"><span class="es">Grupo or (<code>or</code>)</span><span class="en">Or group (<code>or</code>)</span></h3>
+<p><span class="es">Al menos un hijo, y cualquier combinación no vacía. Con <i>k</i> hojas: 2<sup><i>k</i></sup> − 1 (todas las combinaciones menos la vacía). Con tres hojas, 7.</span><span class="en">At least one child, and any non-empty combination. With <i>k</i> leaves: 2<sup><i>k</i></sup> − 1 (every combination except the empty one). With three leaves, 7.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-side>
+features
+    Bike
+        mandatory
+            Lights
+                or
+                    Front
+                    Rear
+                    Spokes
+</script>
+
+<h3 id="g-card"><span class="es">Cardinalidad de grupo (<code>[n..m]</code>)</span><span class="en">Group cardinality (<code>[n..m]</code>)</span></h3>
+<p><span class="es">La forma general: entre <i>n</i> y <i>m</i> hijos. Las otras son casos particulares: <code>alternative</code> = <code>[1..1]</code>, <code>or</code> = <code>[1..k]</code> (con <i>k</i> hijos). Con 4 hojas y <code>[2..3]</code> hay C(4,2) + C(4,3) = 6 + 4 = 10 configuraciones. Cambia los límites y compruébalo.</span><span class="en">The general form: between <i>n</i> and <i>m</i> children. The others are special cases: <code>alternative</code> = <code>[1..1]</code>, <code>or</code> = <code>[1..k]</code> (with <i>k</i> children). With 4 leaves and <code>[2..3]</code> there are C(4,2) + C(4,3) = 6 + 4 = 10 configurations. Change the bounds and check.</span></p>
+<script type="text/uvl" data-lab data-tabs="all,diagram,logic" data-side>
+features
+    Bike
+        mandatory
+            Accessories
+                [2..3]
+                    Bell
+                    Basket
+                    Rack
+                    Mirror
+</script>
+<div class="pro"><p><span class="es">Un grupo <code>optional</code> con <i>k</i> hijos equivale a <code>[0..k]</code> y uno <code>mandatory</code> a <code>[k..k]</code>. Por eso algunos formalismos (los <i>cardinality-based feature models</i> de Czarnecki) solo tienen cardinalidades: todo lo demás es azúcar sintáctico.</span><span class="en">An <code>optional</code> group with <i>k</i> children equals <code>[0..k]</code> and a <code>mandatory</code> one equals <code>[k..k]</code>. That is why some formalisms (Czarnecki's <i>cardinality-based feature models</i>) only have cardinalities: everything else is syntactic sugar.</span></p></div>
+
+<h2 id="abstract"><span class="es">Features abstractas y concretas</span><span class="en">Abstract and concrete features</span></h2>
+<p><span class="es">No todas las features corresponden a algo implementado. <code>Screen</code> en el teléfono es una <b>feature abstracta</b>: sirve para agrupar <code>Basic</code>, <code>Color</code> y <code>HD</code>, pero no hay un trozo de código que sea «la pantalla en general». Las hojas que sí se mapean a artefactos (código, ficheros, componentes) son <b>features concretas</b>.</span><span class="en">Not every feature corresponds to something implemented. <code>Screen</code> in the phone is an <b>abstract feature</b>: it groups <code>Basic</code>, <code>Color</code> and <code>HD</code>, but there is no piece of code that is “the screen in general”. Leaves that do map to artefacts (code, files, components) are <b>concrete features</b>.</span></p>
+<p><span class="es">En UVL se marca con el atributo <code>{abstract}</code> tras el nombre. En los diagramas suele dibujarse en cursiva o con otro color. Lógicamente, una feature abstracta sigue siendo una variable booleana como las demás: está o no está en cada configuración.</span><span class="en">In UVL it is marked with the <code>{abstract}</code> attribute after the name. Diagrams usually draw it in italics or another colour. Logically, an abstract feature is still a Boolean variable like the rest: it is either in or out of each configuration.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis" data-height="300">
+features
+    Phone {abstract}
+        mandatory
+            Calls
+            Screen {abstract}
+                alternative
+                    Basic
+                    Color
+                    HD
+        optional
+            GPS
+            Media {abstract}
+                or
+                    Camera
+                    MP3
+</script>
+<div class="note"><p><span class="es">Para contar, este curso trata las features abstractas como cualquier otra variable, igual que hacen los contadores #SAT sobre la fórmula del modelo. Algunos análisis (por ejemplo, «¿cuántos productos <em>distintos</em> se pueden construir?») proyectan sobre las features concretas, y entonces dos configuraciones que solo difieren en features abstractas cuentan como un único producto. En modelos bien formados, donde cada abstracta queda determinada por sus hijos, ambos números coinciden.</span><span class="en">For counting, this course treats abstract features like any other variable, as #SAT counters do on the model's formula. Some analyses (for instance “how many <em>distinct</em> products can be built?”) project onto the concrete features, and then two configurations that only differ in abstract features count as one product. In well-formed models, where every abstract feature is determined by its children, both numbers agree.</span></p></div>
+
+<h2 id="ctc"><span class="es">Restricciones cross-tree</span><span class="en">Cross-tree constraints</span></h2>
+<p><span class="es">El árbol solo expresa relaciones entre un padre y sus hijos. Pero muchas reglas reales cruzan ramas: «la cámara necesita pantalla HD», «el GPS no funciona con la pantalla básica». Esas son las <b>restricciones cross-tree</b>. FODA definió dos tipos:</span><span class="en">The tree only expresses relations between a parent and its children. But many real rules cross branches: “the camera needs an HD screen”, “GPS does not work with the basic screen”. Those are <b>cross-tree constraints</b>. FODA defined two kinds:</span></p>
+<table>
+<tr><th><span class="es">Relación</span><span class="en">Relation</span></th><th><span class="es">Significado</span><span class="en">Meaning</span></th><th><span class="es">En UVL</span><span class="en">In UVL</span></th></tr>
+<tr><td><i>A requires B</i></td><td><span class="es">Si A está, B también.</span><span class="en">If A is in, B is in too.</span></td><td><code>A =&gt; B</code></td></tr>
+<tr><td><i>A excludes B</i></td><td><span class="es">A y B no pueden estar juntas.</span><span class="en">A and B cannot both be in.</span></td><td><code>A =&gt; !B</code> <span class="es">o</span><span class="en">or</span> <code>!(A &amp; B)</code></td></tr>
+</table>
+<p><span class="es">UVL no tiene palabras clave <code>requires</code> ni <code>excludes</code>: en su lugar admite cualquier fórmula proposicional (<code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>) en la sección <code>constraints</code>. La lección 04 está dedicada por completo a ellas. Aquí basta con ver su efecto: el teléfono pasa de 24 a 14 configuraciones.</span><span class="en">UVL has no <code>requires</code> or <code>excludes</code> keywords: instead it accepts any propositional formula (<code>!</code>, <code>&amp;</code>, <code>|</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code>) in the <code>constraints</code> section. Lesson 04 is devoted entirely to them. Here it is enough to see their effect: the phone goes from 24 to 14 configurations.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,all,logic" data-height="380">
+features
+    Phone
+        mandatory
+            Calls
+            Screen
+                alternative
+                    Basic
+                    Color
+                    HD
+        optional
+            GPS
+            Media
+                or
+                    Camera
+                    MP3
+
+constraints
+    Camera => HD
+    GPS => !Basic
+</script>
+<div class="tip"><p><span class="es">Borra una de las dos restricciones y observa cómo sube el contador. Después intenta escribir <code>Camera =&gt; Basic</code> junto a <code>Camera =&gt; HD</code>: ¿qué le pasa a <code>Camera</code>?</span><span class="en">Delete one of the two constraints and watch the counter go up. Then try writing <code>Camera =&gt; Basic</code> next to <code>Camera =&gt; HD</code>: what happens to <code>Camera</code>?</span></p></div>
+
+<h2 id="semantics"><span class="es">Semántica formal: ¿cuándo es válida una configuración?</span><span class="en">Formal semantics: when is a configuration valid?</span></h2>
+<p><span class="es">Una <b>configuración</b> es un subconjunto <i>S</i> del conjunto de features <i>F</i>: las que están en <i>S</i> se seleccionan y el resto no. El significado de un modelo, su <b>semántica</b>, es el conjunto de configuraciones válidas ⟦M⟧ ⊆ 2<sup><i>F</i></sup>. Una configuración <i>S</i> es válida si y solo si cumple <em>todas</em> estas reglas:</span><span class="en">A <b>configuration</b> is a subset <i>S</i> of the feature set <i>F</i>: features in <i>S</i> are selected and the rest are not. The meaning of a model, its <b>semantics</b>, is the set of valid configurations ⟦M⟧ ⊆ 2<sup><i>F</i></sup>. A configuration <i>S</i> is valid if and only if it satisfies <em>all</em> of these rules:</span></p>
+<ol>
+<li><span class="es"><b>Raíz</b>: la raíz está en <i>S</i>.</span><span class="en"><b>Root</b>: the root is in <i>S</i>.</span></li>
+<li><span class="es"><b>Hijo ⇒ padre</b>: si un hijo está en <i>S</i>, su padre también.</span><span class="en"><b>Child ⇒ parent</b>: if a child is in <i>S</i>, so is its parent.</span></li>
+<li><span class="es"><b>Grupos</b>: para cada feature seleccionada y cada uno de sus grupos, el número de hijos seleccionados del grupo respeta el tipo (todos, cualquiera, exactamente uno, al menos uno, entre <i>n</i> y <i>m</i>).</span><span class="en"><b>Groups</b>: for each selected feature and each of its groups, the number of selected children in the group respects the type (all, any, exactly one, at least one, between <i>n</i> and <i>m</i>).</span></li>
+<li><span class="es"><b>Restricciones</b>: cada restricción cross-tree es verdadera cuando se interpreta «feature en <i>S</i>» como <i>verdadero</i> y «fuera de <i>S</i>» como <i>falso</i>.</span><span class="en"><b>Constraints</b>: every cross-tree constraint is true when “feature in <i>S</i>” is read as <i>true</i> and “not in <i>S</i>” as <i>false</i>.</span></li>
+</ol>
+<p><span class="es">Nada más. Fíjate en lo que <b>no</b> dice la regla 3: si el padre <em>no</em> está seleccionado, sus grupos no exigen nada (y por la regla 2 ningún hijo puede estar). Juntas, estas reglas forman una fórmula proposicional: el modelo es la conjunción de todas las líneas que ves en la pestaña <b>Lógica</b>. La lección 07 la convierte en CNF.</span><span class="en">Nothing else. Notice what rule 3 does <b>not</b> say: if the parent is <em>not</em> selected, its groups demand nothing (and by rule 2 no child can be in). Together these rules form a propositional formula: the model is the conjunction of every line you see in the <b>Logic</b> tab. Lesson 07 turns it into CNF.</span></p>
+
+<h3 id="checker"><span class="es">Compruébalo tú: validador de configuraciones</span><span class="en">Try it: configuration checker</span></h3>
+<p><span class="es">Marca features del teléfono (con sus dos restricciones) y el validador te dirá si la configuración es válida y, si no, qué reglas incumple. Intenta encontrar una configuración válida con <code>Camera</code> y <code>GPS</code>.</span><span class="en">Tick features of the phone (with its two constraints) and the checker will tell you whether the configuration is valid and, if not, which rules it breaks. Try to find a valid configuration with <code>Camera</code> and <code>GPS</code>.</span></p>
+<div class="step-viz vchk" id="vchk"><div data-o="boxes"></div><div class="verdict" data-o="verdict"></div><ul data-o="why"></ul></div>
+<script>
+(function () {
+  const src = 'features\n    Phone\n        mandatory\n            Calls\n            Screen\n                alternative\n                    Basic\n                    Color\n                    HD\n        optional\n            GPS\n            Media\n                or\n                    Camera\n                    MP3\n\nconstraints\n    Camera => HD\n    GPS => !Basic\n';
+  const an = new UVL.Analyzer(UVL.load(src));
+  const box = document.getElementById('vchk'), o = (k) => box.querySelector('[data-o=' + k + ']');
+  const start = ['Phone', 'Calls', 'Screen', 'Basic'];
+  o('boxes').innerHTML = an.names.map((n) => '<label><input type="checkbox" value="' + n + '"' + (start.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
+  function upd() {
+    const es = document.documentElement.dataset.lang === 'es';
+    const sel = [...box.querySelectorAll('input:checked')].map((x) => x.value);
+    const r = an.check(sel);
+    const v = o('verdict');
+    v.className = 'verdict ' + (r.ok ? 'ok' : 'ko');
+    v.textContent = r.ok ? (es ? '✔ Configuración válida' : '✔ Valid configuration') : (es ? '✖ Configuración inválida. Reglas incumplidas:' : '✖ Invalid configuration. Broken rules:');
+    o('why').innerHTML = r.reasons.map((x) => '<li>' + LearnUVL.esc(x) + '</li>').join('');
+  }
+  box.addEventListener('change', upd); document.addEventListener('langchange', upd); upd();
+})();
+</script>
+
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">En el teléfono con restricciones, ¿es válida la configuración {Phone, Calls, Screen, Color, Media, MP3}?</span><span class="en">In the phone with constraints, is the configuration {Phone, Calls, Screen, Color, Media, MP3} valid?</span></p>
+<ol><li><span class="es">No: falta <code>GPS</code>.</span><span class="en">No: <code>GPS</code> is missing.</span></li><li><span class="es">No: <code>Media</code> exige <code>Camera</code>.</span><span class="en">No: <code>Media</code> demands <code>Camera</code>.</span></li><li><span class="es">Sí.</span><span class="en">Yes.</span></li><li><span class="es">No: <code>MP3</code> requiere <code>HD</code>.</span><span class="en">No: <code>MP3</code> requires <code>HD</code>.</span></li></ol>
+<p class="why"><span class="es">Raíz presente, cada hijo con su padre, una sola pantalla, el grupo or de <code>Media</code> tiene un hijo, y ninguna restricción se dispara (no hay <code>Camera</code> ni <code>GPS</code>). Es válida. Compruébalo en el validador.</span><span class="en">Root present, every child with its parent, one screen only, <code>Media</code>'s or group has one child, and no constraint fires (no <code>Camera</code>, no <code>GPS</code>). It is valid. Check it in the checker.</span></p>
+</div>
+
+<h2 id="counting"><span class="es">Contar configuraciones a mano</span><span class="en">Counting configurations by hand</span></h2>
+<p><span class="es">Si el modelo no tiene restricciones cross-tree, sus subárboles son <b>independientes</b> y se puede contar recursivamente, de las hojas hacia la raíz. Llamemos <i>c</i>(<i>f</i>) al número de formas de configurar el subárbol de <i>f</i> <em>suponiendo que f está seleccionada</em>. Entonces:</span><span class="en">If the model has no cross-tree constraints, its subtrees are <b>independent</b> and we can count recursively, from the leaves up to the root. Let <i>c</i>(<i>f</i>) be the number of ways to configure the subtree of <i>f</i> <em>assuming f is selected</em>. Then:</span></p>
+<table>
+<tr><th><span class="es">Situación</span><span class="en">Situation</span></th><th><span class="es">Contribución</span><span class="en">Contribution</span></th><th><span class="es">Por qué</span><span class="en">Why</span></th></tr>
+<tr><td><span class="es">Hoja</span><span class="en">Leaf</span></td><td><code>c = 1</code></td><td><span class="es">Si está seleccionada, no hay nada más que decidir.</span><span class="en">If selected, there is nothing else to decide.</span></td></tr>
+<tr><td><span class="es">Hijo obligatorio <i>x</i></span><span class="en">Mandatory child <i>x</i></span></td><td><code>× c(x)</code></td><td><span class="es">Siempre está; solo varía su interior.</span><span class="en">Always there; only its inside varies.</span></td></tr>
+<tr><td><span class="es">Hijo opcional <i>x</i></span><span class="en">Optional child <i>x</i></span></td><td><code>× (c(x) + 1)</code></td><td><span class="es">Las <i>c</i>(<i>x</i>) formas de tenerlo, más 1 por no tenerlo.</span><span class="en">The <i>c</i>(<i>x</i>) ways of having it, plus 1 for not having it.</span></td></tr>
+<tr><td><span class="es">Grupo alternativo</span><span class="en">Alternative group</span></td><td><code>× (c(x₁) + … + c(xₖ))</code></td><td><span class="es">Regla de la suma: casos disjuntos.</span><span class="en">Sum rule: disjoint cases.</span></td></tr>
+<tr><td><span class="es">Grupo or</span><span class="en">Or group</span></td><td><code>× ((c(x₁)+1)·…·(c(xₖ)+1) − 1)</code></td><td><span class="es">Cada hijo libre como un opcional, menos el caso «ninguno».</span><span class="en">Each child free like an optional one, minus the “none” case.</span></td></tr>
+<tr><td><code>[n..m]</code></td><td><span class="es">suma, sobre los subconjuntos de tamaño entre n y m, del producto de sus c(x)</span><span class="en">sum, over subsets of size n to m, of the product of their c(x)</span></td><td><span class="es">Con hojas: Σ<sub>k=n..m</sub> C(k̂, k), siendo k̂ el número de hijos.</span><span class="en">With leaves: Σ<sub>k=n..m</sub> C(k̂, k), where k̂ is the number of children.</span></td></tr>
+<tr><td><span class="es">Varios grupos bajo la misma feature</span><span class="en">Several groups under one feature</span></td><td><span class="es">producto de los grupos</span><span class="en">product of the groups</span></td><td><span class="es">Los grupos se deciden independientemente.</span><span class="en">Groups are decided independently.</span></td></tr>
+</table>
+<p><span class="es">El número total de configuraciones del modelo es <i>c</i>(raíz), porque la raíz siempre está.</span><span class="en">The model's total number of configurations is <i>c</i>(root), because the root is always in.</span></p>
+
+<h3 id="calc"><span class="es">Calculadora de grupos</span><span class="en">Group calculator</span></h3>
+<p><span class="es">Elige un tipo de grupo y un número de hojas. La calculadora aplica la fórmula y, para comprobarla, construye el modelo UVL y lo cuenta con el motor del curso.</span><span class="en">Pick a group type and a number of leaves. The calculator applies the formula and, to check it, builds the UVL model and counts it with the course engine.</span></p>
+<div class="step-viz" id="gcalc">
+<div class="calc-row">
+<label><span class="es">Grupo</span><span class="en">Group</span> <select data-o="kind"><option>mandatory</option><option selected>optional</option><option>alternative</option><option>or</option><option value="card">[n..m]</option></select></label>
+<label><span class="es">Hojas</span><span class="en">Leaves</span> k <input type="number" data-o="k" min="1" max="10" value="4" style="width:4.5em"></label>
+<label data-o="nm">n <input type="number" data-o="n" min="0" max="10" value="1" style="width:4em"> m <input type="number" data-o="m" min="0" max="10" value="2" style="width:4em"></label>
+</div>
+<div class="calc-row"><span data-o="formula" style="font-family:var(--mono)"></span> = <span class="calc-big" data-o="res"></span> <span data-o="engine" style="color:var(--mute)"></span></div>
+<pre class="math" data-o="src" style="font-size:.85rem"></pre>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('gcalc'), o = (k) => box.querySelector('[data-o=' + k + ']');
+  const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = r * (n - i + 1) / i; return Math.round(r); };
+  function upd() {
+    const es = document.documentElement.dataset.lang === 'es';
+    const kind = o('kind').value; const k = Math.max(1, Math.min(10, +o('k').value || 1));
+    let n = Math.max(0, Math.min(k, +o('n').value || 0)), m = Math.max(0, Math.min(k, +o('m').value || 0));
+    if (n > m) m = n;
+    o('nm').style.display = kind === 'card' ? '' : 'none';
+    let f, v;
+    if (kind === 'mandatory') { f = '1'; v = 1; }
+    else if (kind === 'optional') { f = '2^' + k; v = 2 ** k; }
+    else if (kind === 'alternative') { f = 'k = ' + k; v = k; }
+    else if (kind === 'or') { f = '2^' + k + ' − 1'; v = 2 ** k - 1; }
+    else { const parts = []; v = 0; for (let j = n; j <= m; j++) { parts.push('C(' + k + ',' + j + ')'); v += C(k, j); } f = parts.join(' + '); }
+    const leaves = Array.from({ length: k }, (_, i) => '            L' + (i + 1)).join('\n');
+    const src = 'features\n    P\n        ' + (kind === 'card' ? '[' + n + '..' + m + ']' : kind) + '\n' + leaves + '\n';
+    o('formula').textContent = f; o('res').textContent = v; o('src').textContent = src;
+    let e; try { e = new UVL.Analyzer(UVL.load(src)).count(); } catch (err) { e = '?'; }
+    o('engine').textContent = (es ? '· motor UVL: ' : '· UVL engine: ') + e + (String(e) === String(v) ? ' ✔' : ' ✖');
+  }
+  box.addEventListener('input', upd); box.addEventListener('change', upd); document.addEventListener('langchange', upd); upd();
+})();
+</script>
+
+<h3 id="worked1"><span class="es">Ejemplo resuelto 1: el teléfono</span><span class="en">Worked example 1: the phone</span></h3>
+<p><span class="es">Contamos el teléfono sin restricciones, de abajo arriba:</span><span class="en">We count the phone without constraints, bottom-up:</span></p>
+<div class="math">c(Calls)  = 1                              (leaf)
+c(Screen) = c(Basic) + c(Color) + c(HD)     = 1 + 1 + 1 = 3      (alternative)
+c(GPS)    = 1                              (leaf)
+c(Media)  = (1+1)·(1+1) − 1                 = 3                  (or)
+c(Phone)  = c(Calls) · c(Screen) · (c(GPS)+1) · (c(Media)+1)
+          =    1     ·    3      ·     2      ·      4        = 24</div>
+<p><span class="es">Los dos primeros factores vienen del grupo <code>mandatory</code> y los dos últimos del grupo <code>optional</code> (cada uno con su «+1»). El laboratorio de arriba muestra 24 en su barra de estado. ¿Y con las dos restricciones? Ya no hay independencia, pero podemos usar el <b>principio de inclusión-exclusión</b> sobre las configuraciones que violan cada restricción:</span><span class="en">The first two factors come from the <code>mandatory</code> group and the last two from the <code>optional</code> group (each with its “+1”). The lab above shows 24 in its status bar. And with the two constraints? Independence is gone, but we can use the <b>inclusion-exclusion principle</b> on the configurations that violate each constraint:</span></p>
+<div class="math">V₁ = Camera ∧ ¬HD   : Camera in (MP3 free: 2) · Screen ∈ {Basic, Color} (2) · GPS free (2) = 8
+V₂ = GPS ∧ Basic    : GPS in (1) · Basic (1) · Media free (4)                                  = 4
+V₁ ∧ V₂             : Camera in (2) · Basic (1) · GPS in (1)                                   = 2
+valid = 24 − (8 + 4 − 2) = 14</div>
+<p><span class="es">Coincide con el laboratorio de la sección de restricciones. En modelos grandes este cálculo manual es imposible; por eso existen los contadores #SAT y las herramientas como <a href="https://github.com/juaquicar/countless">countless</a> (lección 11). Pero hacerlo a mano en modelos pequeños es la mejor manera de entender qué cuentan.</span><span class="en">It matches the lab in the constraints section. In large models this manual computation is impossible; that is why #SAT counters and tools like <a href="https://github.com/juaquicar/countless">countless</a> exist (lesson 11). But doing it by hand on small models is the best way to understand what they count.</span></p>
+
+<h3 id="worked2"><span class="es">Ejemplo resuelto 2: una bicicleta con subárboles anidados</span><span class="en">Worked example 2: a bike with nested subtrees</span></h3>
+<p><span class="es">Ahora los hijos de un grupo alternativo tienen a su vez variabilidad. La regla de la suma suma <em>subárboles</em>, no hojas:</span><span class="en">Now the children of an alternative group have variability of their own. The sum rule adds up <em>subtrees</em>, not leaves:</span></p>
+<div class="math">c(Frame)      = 1 + 1 + 1                          = 3   (alternative of 3 leaves)
+c(Chain)      = c(Derailleur)+1 = 1 + 1            = 2   (optional child)
+c(Belt)       = 1
+c(Electric)   = c(Battery) · (c(Display)+1) = 2·2  = 4   (mandatory alternative of 2, optional leaf)
+c(Drivetrain) = c(Chain) + c(Belt) + c(Electric)   = 2 + 1 + 4 = 7
+c(Lights)     = 2·2 − 1                            = 3   → optional: 3 + 1 = 4
+c(Extras)     = C(3,1) + C(3,2) = 3 + 3            = 6   → optional: 6 + 1 = 7
+c(Bike)       = 3 · 7 · 4 · 7                      = 588</div>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="440">
+features
+    Bike
+        mandatory
+            Frame
+                alternative
+                    Steel
+                    Aluminium
+                    Carbon
+            Drivetrain
+                alternative
+                    Chain
+                        optional
+                            Derailleur
+                    Belt
+                    Electric
+                        mandatory
+                            Battery
+                                alternative
+                                    Small
+                                    Large
+                        optional
+                            Display
+        optional
+            Lights
+                or
+                    Front
+                    Rear
+            Extras
+                [1..2]
+                    Bell
+                    Basket
+                    Rack
+</script>
+<div class="tip"><p><span class="es">Comprueba cada paso con el configurador: selecciona <code>Electric</code> y el contador debería bajar a 3 · 4 · 4 · 7 = 336. Selecciona además <code>Large</code>: 3 · 2 · 4 · 7 = 168.</span><span class="en">Check every step with the configurator: select <code>Electric</code> and the counter should drop to 3 · 4 · 4 · 7 = 336. Also select <code>Large</code>: 3 · 2 · 4 · 7 = 168.</span></p></div>
+
+<div class="warn"><p><span class="es">La regla del producto solo vale si los subárboles son independientes. En cuanto una restricción cross-tree conecta dos ramas, multiplicar da un número <b>mayor</b> que el real (cuenta combinaciones prohibidas). En ese caso: inclusión-exclusión en modelos pequeños, o un contador #SAT.</span><span class="en">The product rule only holds if subtrees are independent. As soon as a cross-tree constraint links two branches, multiplying gives a <b>larger</b> number than the real one (it counts forbidden combinations). Then: inclusion-exclusion for small models, or a #SAT counter.</span></p></div>
+
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Una feature opcional cuyo subárbol tiene 5 configuraciones (cuando está seleccionada). ¿Por cuánto multiplica el total su padre?</span><span class="en">An optional feature whose subtree has 5 configurations (when selected). By how much does it multiply its parent's total?</span></p>
+<ol><li>5</li><li>6</li><li>10</li><li>2<sup>5</sup></li></ol>
+<p class="why"><span class="es">5 formas de tenerla más 1 de no tenerla: ×6.</span><span class="en">5 ways of having it plus 1 of not having it: ×6.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">Un grupo <code>or</code> con tres hijos: dos hojas y un tercero cuyo subárbol tiene 2 configuraciones. ¿Cuántas formas hay de configurar el grupo?</span><span class="en">An <code>or</code> group with three children: two leaves and a third whose subtree has 2 configurations. How many ways are there to configure the group?</span></p>
+<ol><li>7</li><li>4</li><li>12</li><li>11</li></ol>
+<p class="why"><span class="es">(1+1)·(1+1)·(2+1) − 1 = 12 − 1 = 11.</span><span class="en">(1+1)·(1+1)·(2+1) − 1 = 12 − 1 = 11.</span></p>
+</div>
+
+<h2 id="partial"><span class="es">Configuraciones parciales y propagación de decisiones</span><span class="en">Partial configurations and decision propagation</span></h2>
+<p><span class="es">En la vida real nadie elige 50 features de golpe: un configurador web va preguntando. A mitad de camino tenemos una <b>configuración parcial</b>: un conjunto de features ya <em>seleccionadas</em>, otro de features ya <em>descartadas</em>, y el resto por decidir. Sus <b>compleciones</b> son las configuraciones válidas que respetan esas decisiones.</span><span class="en">In real life nobody picks 50 features at once: a web configurator asks step by step. Halfway we have a <b>partial configuration</b>: a set of already <em>selected</em> features, a set of already <em>deselected</em> ones, and the rest still open. Its <b>completions</b> are the valid configurations that respect those decisions.</span></p>
+<p><span class="es">Tras cada decisión, un buen configurador hace <b>propagación de decisiones</b>: para cada feature abierta comprueba si aparece en <em>todas</em> las compleciones (entonces queda <b>forzada</b>) o en <em>ninguna</em> (entonces es <b>imposible</b>). Así el usuario nunca llega a un callejón sin salida. Es exactamente lo que hace el configurador de los laboratorios: las features forzadas se pintan en dorado y las imposibles se atenúan.</span><span class="en">After each decision, a good configurator performs <b>decision propagation</b>: for each open feature it checks whether it appears in <em>every</em> completion (then it is <b>forced</b>) or in <em>none</em> (then it is <b>impossible</b>). That way the user never reaches a dead end. This is exactly what the lab configurator does: forced features are painted gold and impossible ones are dimmed.</span></p>
+<script type="text/uvl" data-lab data-tabs="diagram,analysis,all" data-height="380" data-pct>
+features
+    Phone
+        mandatory
+            Calls
+            Screen
+                alternative
+                    Basic
+                    Color
+                    HD
+        optional
+            GPS
+            Media
+                or
+                    Camera
+                    MP3
+
+constraints
+    Camera => HD
+    GPS => !Basic
+</script>
+<p><span class="es">Sigue estos pasos en el diagrama (clic = seleccionar, segundo clic = descartar, tercero = sin decidir):</span><span class="en">Follow these steps in the diagram (click = select, second click = deselect, third = undecided):</span></p>
+<ol>
+<li><span class="es">Sin decisiones: el contador marca 14. <code>Phone</code>, <code>Calls</code> y <code>Screen</code> salen forzadas: son <b>core</b> (están en todas las configuraciones).</span><span class="en">No decisions: the counter shows 14. <code>Phone</code>, <code>Calls</code> and <code>Screen</code> come out forced: they are <b>core</b> (in every configuration).</span></li>
+<li><span class="es">Selecciona <code>Camera</code>: el contador baja a 4. Se fuerzan <code>Media</code> (padre) y <code>HD</code> (restricción); <code>Basic</code> y <code>Color</code> pasan a imposibles (grupo alternativo).</span><span class="en">Select <code>Camera</code>: the counter drops to 4. <code>Media</code> (parent) and <code>HD</code> (constraint) become forced; <code>Basic</code> and <code>Color</code> become impossible (alternative group).</span></li>
+<li><span class="es">Haz clic otra vez en <code>Camera</code> (descartar) y selecciona <code>Basic</code>: ahora <code>Color</code> y <code>HD</code> son imposibles (grupo alternativo), <code>GPS</code> también (restricción) y <code>Camera</code> también, de forma indirecta: necesitaría <code>HD</code>. Las cadenas de razonamiento largas son justo lo que la propagación automática hace por ti.</span><span class="en">Click <code>Camera</code> again (deselect) and select <code>Basic</code>: now <code>Color</code> and <code>HD</code> are impossible (alternative group), so is <code>GPS</code> (constraint) and so is <code>Camera</code>, indirectly: it would need <code>HD</code>. Long chains of reasoning are exactly what automatic propagation does for you.</span></li>
+</ol>
+<div class="pro"><p><span class="es">Propagar decisiones es caro: en principio hay que resolver un problema SAT por feature abierta tras cada clic. Los configuradores industriales usan solvers incrementales o compilan el modelo a una forma (BDD, d-DNNF) en la que esas preguntas son baratas. Con un contador exacto como <a href="https://github.com/juaquicar/countless">countless</a> se obtiene algo aún más rico: el <em>porcentaje</em> de compleciones que contiene cada feature (marca la casilla «%» del laboratorio).</span><span class="en">Propagating decisions is expensive: in principle one SAT problem per open feature after every click. Industrial configurators use incremental solvers or compile the model into a form (BDD, d-DNNF) where those questions are cheap. With an exact counter like <a href="https://github.com/juaquicar/countless">countless</a> you get something even richer: the <em>percentage</em> of completions containing each feature (tick the “%” box in the lab).</span></p></div>
+<p><span class="es">La propagación desde la configuración vacía da los primeros resultados del análisis automático (lección 08): las features <b>core</b> (forzadas sin decidir nada), las <b>muertas</b> (imposibles sin decidir nada; un error de modelado casi siempre) y las <b>falsas opcionales</b> (opcionales en el árbol, pero forzadas por las restricciones).</span><span class="en">Propagation from the empty configuration yields the first results of automated analysis (lesson 08): <b>core</b> features (forced without any decision), <b>dead</b> ones (impossible without any decision; almost always a modelling error) and <b>false-optional</b> ones (optional in the tree, yet forced by constraints).</span></p>
+
+<h2 id="exercises"><span class="es">Ejercicios</span><span class="en">Exercises</span></h2>
+<div class="exercise" data-check='{"features":["Laptop","CPU","i5","i7","i9","Touchscreen","Backlight"],"groups":{"CPU":"alternative"},"count":12}'>
+<h4><span class="es">Un portátil con 12 configuraciones</span><span class="en">A laptop with 12 configurations</span></h4>
+<p><span class="es">Modela un <code>Laptop</code> que siempre tiene <code>CPU</code>, que es exactamente una de <code>i5</code>, <code>i7</code> o <code>i9</code>. Además, puede llevar opcionalmente <code>Touchscreen</code> y <code>Backlight</code>. Calcula primero a mano cuántas configuraciones tiene y luego compruébalo.</span><span class="en">Model a <code>Laptop</code> that always has a <code>CPU</code>, which is exactly one of <code>i5</code>, <code>i7</code> or <code>i9</code>. It may also optionally have <code>Touchscreen</code> and <code>Backlight</code>. First work out by hand how many configurations it has, then check.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Laptop
+</script>
+<p class="hint"><span class="es">3 (alternativa) × 2 × 2 (dos opcionales) = 12. Necesitas un grupo <code>mandatory</code> con <code>CPU</code> y un grupo <code>optional</code> con las otras dos, ambos bajo <code>Laptop</code>.</span><span class="en">3 (alternative) × 2 × 2 (two optionals) = 12. You need a <code>mandatory</code> group with <code>CPU</code> and an <code>optional</code> group with the other two, both under <code>Laptop</code>.</span></p>
+<script type="text/plain" class="solution">
+features
+    Laptop
+        mandatory
+            CPU
+                alternative
+                    i5
+                    i7
+                    i9
+        optional
+            Touchscreen
+            Backlight
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Pizza","Base","Thin","Thick","Toppings","Cheese","Ham","Olives","Mushrooms","Pepper"],"groups":{"Base":"alternative","Toppings":"[2..3]"},"count":40}'>
+<h4><span class="es">Pizza de 2 a 3 ingredientes</span><span class="en">Pizza with 2 to 3 toppings</span></h4>
+<p><span class="es">Una <code>Pizza</code> tiene siempre <code>Base</code> (<code>Thin</code> o <code>Thick</code>, una sola) y siempre <code>Toppings</code>, de los que hay que elegir <b>entre 2 y 3</b> de: <code>Cheese</code>, <code>Ham</code>, <code>Olives</code>, <code>Mushrooms</code>, <code>Pepper</code>. ¿Cuántas pizzas distintas hay? Modélalo con una cardinalidad de grupo.</span><span class="en">A <code>Pizza</code> always has a <code>Base</code> (<code>Thin</code> or <code>Thick</code>, only one) and always <code>Toppings</code>, of which you must pick <b>between 2 and 3</b> from: <code>Cheese</code>, <code>Ham</code>, <code>Olives</code>, <code>Mushrooms</code>, <code>Pepper</code>. How many different pizzas are there? Model it with a group cardinality.</span></p>
+<script type="text/uvl" data-lab>
+features
+    Pizza
+        mandatory
+            Base
+            Toppings
+</script>
+<p class="hint"><span class="es">La cardinalidad se escribe <code>[2..3]</code> en el lugar de la palabra clave del grupo. Cuenta: 2 × (C(5,2) + C(5,3)) = 2 × (10 + 10) = 40.</span><span class="en">The cardinality is written <code>[2..3]</code> in place of the group keyword. Count: 2 × (C(5,2) + C(5,3)) = 2 × (10 + 10) = 40.</span></p>
+<script type="text/plain" class="solution">
+features
+    Pizza
+        mandatory
+            Base
+                alternative
+                    Thin
+                    Thick
+            Toppings
+                [2..3]
+                    Cheese
+                    Ham
+                    Olives
+                    Mushrooms
+                    Pepper
+</script>
+</div>
+
+<div class="exercise" data-check='{"features":["Coffee","Size","Small","Medium","Large","Milk","Whole","Oat","Toppings","Cinnamon","Cocoa","Syrup"],"groups":{"Size":"alternative","Milk":"alternative","Toppings":"or"},"abstract":["Size"],"count":72}'>
+<h4><span class="es">Máquina de café: predice y verifica</span><span class="en">Coffee machine: predict and verify</span></h4>
+<p><span class="es">Un <code>Coffee</code> tiene siempre un <code>Size</code> (feature <b>abstracta</b>) que es exactamente uno de <code>Small</code>, <code>Medium</code>, <code>Large</code>. Opcionalmente lleva <code>Milk</code>, que es exactamente una de <code>Whole</code> u <code>Oat</code>. Opcionalmente lleva <code>Toppings</code>, al menos uno de <code>Cinnamon</code>, <code>Cocoa</code>, <code>Syrup</code>. Escribe tu predicción en un comentario <code>// …</code> antes de modelarlo.</span><span class="en">A <code>Coffee</code> always has a <code>Size</code> (an <b>abstract</b> feature) which is exactly one of <code>Small</code>, <code>Medium</code>, <code>Large</code>. Optionally it has <code>Milk</code>, exactly one of <code>Whole</code> or <code>Oat</code>. Optionally it has <code>Toppings</code>, at least one of <code>Cinnamon</code>, <code>Cocoa</code>, <code>Syrup</code>. Write your prediction in a <code>// …</code> comment before modelling it.</span></p>
+<script type="text/uvl" data-lab>
+// prediction / predicción: ?
+features
+    Coffee
+</script>
+<p class="hint"><span class="es"><code>Size {abstract}</code>. Cuenta: 3 × (2 + 1) × ((2³ − 1) + 1) = 3 × 3 × 8 = 72.</span><span class="en"><code>Size {abstract}</code>. Count: 3 × (2 + 1) × ((2³ − 1) + 1) = 3 × 3 × 8 = 72.</span></p>
+<script type="text/plain" class="solution">
+// prediction / predicción: 3 · 3 · 8 = 72
+features
+    Coffee
+        mandatory
+            Size {abstract}
+                alternative
+                    Small
+                    Medium
+                    Large
+        optional
+            Milk
+                alternative
+                    Whole
+                    Oat
+            Toppings
+                or
+                    Cinnamon
+                    Cocoa
+                    Syrup
+</script>
+</div>
+
+<h2 id="check"><span class="es">Comprueba lo aprendido</span><span class="en">Check your understanding</span></h2>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">En un diagrama FODA, ¿qué significa un arco <b>hueco</b> que une las líneas de varios hijos?</span><span class="en">In a FODA diagram, what does a <b>hollow</b> arc joining several children's lines mean?</span></p>
+<ol><li><span class="es">Todos los hijos son obligatorios.</span><span class="en">All children are mandatory.</span></li><li><span class="es">Al menos uno de los hijos.</span><span class="en">At least one of the children.</span></li><li><span class="es">Exactamente uno de los hijos (alternative).</span><span class="en">Exactly one of the children (alternative).</span></li><li><span class="es">Ninguno de los hijos.</span><span class="en">None of the children.</span></li></ol>
+<p class="why"><span class="es">Arco hueco = <code>alternative</code> (XOR); arco relleno = <code>or</code> (al menos uno).</span><span class="en">Hollow arc = <code>alternative</code> (XOR); filled arc = <code>or</code> (at least one).</span></p>
+</div>
+<div class="quiz" data-answer="1">
+<p class="q"><span class="es">Si una configuración contiene una feature, ¿qué debe contener seguro?</span><span class="en">If a configuration contains a feature, what must it certainly contain?</span></p>
+<ol><li><span class="es">Su padre (y por tanto todos sus antepasados hasta la raíz).</span><span class="en">Its parent (and therefore all its ancestors up to the root).</span></li><li><span class="es">Todos sus hijos.</span><span class="en">All its children.</span></li><li><span class="es">Todos sus hermanos.</span><span class="en">All its siblings.</span></li><li><span class="es">Nada más.</span><span class="en">Nothing else.</span></li></ol>
+<p class="why"><span class="es">La regla hijo ⇒ padre, aplicada repetidamente, sube hasta la raíz. Los hijos solo son obligatorios si están en un grupo <code>mandatory</code>.</span><span class="en">The child ⇒ parent rule, applied repeatedly, climbs to the root. Children are only required if they are in a <code>mandatory</code> group.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">Raíz con un hijo obligatorio <code>A</code> (alternativa de 2 hojas) y un hijo opcional <code>B</code> (or de 2 hojas). ¿Cuántas configuraciones?</span><span class="en">Root with a mandatory child <code>A</code> (alternative of 2 leaves) and an optional child <code>B</code> (or of 2 leaves). How many configurations?</span></p>
+<ol><li>6</li><li>8</li><li>12</li><li>16</li></ol>
+<p class="why"><span class="es">c(A) = 2; c(B) = 2² − 1 = 3, opcional → 4. Total 2 × 4 = 8.</span><span class="en">c(A) = 2; c(B) = 2² − 1 = 3, optional → 4. Total 2 × 4 = 8.</span></p>
+</div>
+<div class="quiz" data-answer="4">
+<p class="q"><span class="es">¿A qué equivale un grupo <code>[1..1]</code>?</span><span class="en">What is a <code>[1..1]</code> group equivalent to?</span></p>
+<ol><li><code>mandatory</code></li><li><code>optional</code></li><li><code>or</code></li><li><code>alternative</code></li></ol>
+<p class="why"><span class="es">Exactamente uno de los hijos: es la definición de <code>alternative</code>. <code>or</code> sería <code>[1..k]</code>.</span><span class="en">Exactly one of the children: the definition of <code>alternative</code>. <code>or</code> would be <code>[1..k]</code>.</span></p>
+</div>
+<div class="quiz" data-answer="3">
+<p class="q"><span class="es">Una feature que el configurador marca como forzada <em>antes</em> de tomar ninguna decisión es…</span><span class="en">A feature the configurator marks as forced <em>before</em> any decision is taken is…</span></p>
+<ol><li><span class="es">muerta</span><span class="en">dead</span></li><li><span class="es">abstracta</span><span class="en">abstract</span></li><li><span class="es">core</span><span class="en">core</span></li><li><span class="es">concreta</span><span class="en">concrete</span></li></ol>
+<p class="why"><span class="es">Core = presente en todas las configuraciones válidas. Si además es opcional en el árbol, es una <i>falsa opcional</i>.</span><span class="en">Core = present in every valid configuration. If it is also optional in the tree, it is a <i>false-optional</i> feature.</span></p>
+</div>
+<div class="quiz" data-answer="2">
+<p class="q"><span class="es">¿Por qué la regla del producto da un resultado incorrecto cuando hay restricciones cross-tree?</span><span class="en">Why does the product rule give a wrong result when there are cross-tree constraints?</span></p>
+<ol><li><span class="es">Porque las restricciones añaden features nuevas.</span><span class="en">Because constraints add new features.</span></li><li><span class="es">Porque las ramas dejan de ser independientes y el producto cuenta combinaciones prohibidas.</span><span class="en">Because branches are no longer independent and the product counts forbidden combinations.</span></li><li><span class="es">Porque las restricciones solo se aplican a las hojas.</span><span class="en">Because constraints only apply to leaves.</span></li></ol>
+<p class="why"><span class="es">El producto supone que cada rama se decide sin mirar a las demás. Una restricción conecta ramas: hay que restar las combinaciones que la violan (inclusión-exclusión) o usar un contador #SAT.</span><span class="en">The product assumes each branch is decided without looking at the others. A constraint links branches: you must subtract the combinations that violate it (inclusion-exclusion) or use a #SAT counter.</span></p>
+</div>
+
+<h2 id="summary"><span class="es">Resumen</span><span class="en">Summary</span></h2>
+<ul>
+<li><span class="es">Un modelo de características = árbol de features (descomposición) + restricciones cross-tree.</span><span class="en">A feature model = feature tree (decomposition) + cross-tree constraints.</span></li>
+<li><span class="es">Los hijos van en grupos: <code>mandatory</code> (todos), <code>optional</code> (cualquiera), <code>alternative</code> (exactamente uno), <code>or</code> (al menos uno), <code>[n..m]</code> (entre n y m).</span><span class="en">Children live in groups: <code>mandatory</code> (all), <code>optional</code> (any), <code>alternative</code> (exactly one), <code>or</code> (at least one), <code>[n..m]</code> (between n and m).</span></li>
+<li><span class="es">Válida ⇔ raíz + hijo⇒padre + grupos + restricciones.</span><span class="en">Valid ⇔ root + child⇒parent + groups + constraints.</span></li>
+<li><span class="es">Sin restricciones se cuenta con productos (obligatorio ×c, opcional ×(c+1)), sumas (alternativa) y «producto − 1» (or).</span><span class="en">Without constraints you count with products (mandatory ×c, optional ×(c+1)), sums (alternative) and “product − 1” (or).</span></li>
+<li><span class="es">La propagación de decisiones marca features forzadas e imposibles; desde la configuración vacía da core, muertas y falsas opcionales.</span><span class="en">Decision propagation marks forced and impossible features; from the empty configuration it yields core, dead and false-optional features.</span></li>
+</ul>
+<p><span class="es">Siguiente paso: <a href="03-uvl-syntax.html">lección 03, la sintaxis completa de UVL</a>.</span><span class="en">Next step: <a href="03-uvl-syntax.html">lesson 03, the complete UVL syntax</a>.</span></p>
+</main>
+</body>
+</html>

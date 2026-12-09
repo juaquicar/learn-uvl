@@ -1,0 +1,39 @@
+namespace CloudService
+
+features
+    Service {abstract}
+        mandatory
+            Runtime
+                alternative
+                    Container
+                    Serverless
+                    VM
+            Database
+                alternative
+                    Postgres
+                    MySQL
+                    DynamoDB
+            Region
+                [1..3]
+                    EU
+                    US
+                    Asia
+        optional
+            Cache
+                alternative
+                    Redis
+                    Memcached
+            Observability {abstract}
+                or
+                    Logs
+                    Metrics
+                    Tracing
+            "Multi region failover"
+            GDPR
+
+constraints
+    "Multi region failover" => Postgres | DynamoDB
+    Serverless => !Memcached
+    DynamoDB => !VM
+    GDPR => EU
+    Tracing => Metrics

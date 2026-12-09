@@ -1,0 +1,9 @@
+node_modules/
+/tools/video/build_*
+/tools/video/frames_*
+/tools/video/scratch
+/tools/video/voices/*.onnx
+/tools/video/yt_token.json
+/tools/video/*.log
+/out
+.DS_Store

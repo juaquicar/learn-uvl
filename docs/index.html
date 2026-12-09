@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es" data-lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>learnUVL — the Universal Variability Language, interactively</title>
+<meta name="description" content="A free, interactive, bilingual (ES/EN) course for engineers: master UVL, the Universal Variability Language for feature models. Live labs, configurator, exact counting, exercises and exam. The prequel to countless.">
+<meta property="og:title" content="learnUVL — master the Universal Variability Language">
+<meta property="og:description" content="Interactive course for engineers: feature models, UVL syntax, constraints, semantics, automated analysis and exact counting. ES/EN.">
+<meta property="og:image" content="https://juaquicar.github.io/learn-uvl/assets/og.png">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/uvl.js"></script>
+<script src="assets/ui.js"></script>
+<style>
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 30px auto 0; max-width: 900px; }
+  .stat { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; }
+  .stat b { display: block; font: 800 1.7rem var(--mono); color: var(--acc2); }
+  .stat span { color: var(--mute); font-size: .85rem; }
+  .path { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; counter-reset: st; }
+  .path div { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; position: relative; }
+  .path div b { color: var(--acc2); font-family: var(--mono); font-size: .78rem; display: block; }
+  .bigcount { font: 800 clamp(2rem, 7vw, 4.4rem) var(--mono); color: var(--gold); text-align: center; margin: .2em 0 0; letter-spacing: -.02em; }
+  .hero-lab .lab { text-align: left; }
+  .countless { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .countless img { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+  @media (max-width: 800px) { .countless { grid-template-columns: 1fr; } }
+  details { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  details summary { cursor: pointer; font-weight: 700; }
+  .progress-line { height: 8px; background: var(--bg3); border-radius: 4px; overflow: hidden; max-width: 420px; margin: 10px auto 0; }
+  .progress-line i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); width: 0; transition: width .6s; }
+</style>
+</head>
+<body data-page="home">
+<section class="hero">
+  <div class="kicker"><span class="es">Curso interactivo y gratuito para ingenieros</span><span class="en">A free interactive course for engineers</span></div>
+  <h1>Universal Variability Language</h1>
+  <p class="lead"><span class="es">Aprende a modelar la variabilidad del software con <b>UVL</b> —el lenguaje estándar de los modelos de características— desde cero hasta dominarlo: sintaxis, restricciones, semántica lógica, análisis automatizado y conteo exacto de configuraciones. Todo con laboratorios vivos en el navegador.</span><span class="en">Learn to model software variability with <b>UVL</b> —the standard language for feature models— from zero to mastery: syntax, constraints, logical semantics, automated analysis and exact configuration counting. All with live labs in your browser.</span></p>
+  <div class="cta">
+    <a class="main" href="lessons/01-variability.html">▶ <span class="es">Empezar el curso</span><span class="en">Start the course</span></a>
+    <a href="playground.html">🧪 Playground</a>
+    <a href="#video">🎬 <span class="es">Vídeo</span><span class="en">Video</span></a>
+    <a href="cheatsheet.html">📄 <span class="es">Chuleta</span><span class="en">Cheat sheet</span></a>
+  </div>
+  <div class="progress-line" title="progress"><i id="prog"></i></div>
+  <p class="mute" style="font-size:.85rem;margin:.4em 0 0" id="progtxt"></p>
+  <div class="stats">
+    <div class="stat"><b>11</b><span><span class="es">lecciones</span><span class="en">lessons</span></span></div>
+    <div class="stat"><b id="nlabs">90+</b><span><span class="es">laboratorios vivos</span><span class="en">live labs</span></span></div>
+    <div class="stat"><b id="nex">38</b><span><span class="es">ejercicios autocorregidos</span><span class="en">auto-checked exercises</span></span></div>
+    <div class="stat"><b>ES · EN</b><span><span class="es">bilingüe</span><span class="en">bilingual</span></span></div>
+    <div class="stat"><b>0</b><span><span class="es">dependencias, sin servidor</span><span class="en">dependencies, no server</span></span></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <h2 id="taste" style="border:0;margin-top:0"><span class="es">Pruébalo ya: edita el modelo</span><span class="en">Try it now: edit the model</span></h2>
+  <p><span class="es">Esto es UVL. A la izquierda, un coche con motor, radio, enganche y colores. Haz clic en las cajas del diagrama para configurarlo, o cambia el texto y observa cómo se recalcula el número exacto de configuraciones válidas.</span><span class="en">This is UVL. A car with engine, radio, tow bar and colours. Click the boxes in the diagram to configure it, or edit the text and watch the exact number of valid configurations update.</span></p>
+  <div class="hero-lab">
+<script type="text/uvl" data-lab data-side data-height="430" data-tabs="diagram,analysis,all,logic,cnf">
+namespace Car
+// A toy model: 13 features, 2 cross-tree constraints.
+features
+    Car {abstract}
+        mandatory
+            Engine
+                alternative
+                    Petrol
+                    Diesel
+                    Electric
+        optional
+            Radio
+                or
+                    FM
+                    DAB
+                    Bluetooth
+            "Tow bar"
+        [1..2]
+            Red
+            Blue
+            Green
+constraints
+    Electric => !"Tow bar"
+    (DAB | Bluetooth) => Radio
+</script>
+  </div>
+
+  <h2 id="lessons"><span class="es">El temario</span><span class="en">The syllabus</span></h2>
+  <div class="grid" id="lessonGrid"></div>
+
+  <h2 id="path"><span class="es">Ruta de aprendizaje</span><span class="en">Learning path</span></h2>
+  <div class="path">
+    <div><b>01 → 04 · <span class="es">FUNDAMENTOS</span><span class="en">FOUNDATIONS</span></b><span class="es">Variabilidad, modelos de características, sintaxis UVL y restricciones. Al acabar, sabes leer y escribir cualquier modelo booleano.</span><span class="en">Variability, feature models, UVL syntax and constraints. By the end you can read and write any Boolean model.</span></div>
+    <div><b>05 → 07 · <span class="es">LENGUAJE AVANZADO</span><span class="en">ADVANCED LANGUAGE</span></b><span class="es">Atributos, tipos, aritmética, niveles, imports y la semántica formal en lógica proposicional y CNF.</span><span class="en">Attributes, types, arithmetic, levels, imports and the formal semantics in propositional logic and CNF.</span></div>
+    <div><b>08 → 10 · <span class="es">INGENIERÍA</span><span class="en">ENGINEERING</span></b><span class="es">Análisis automatizado, herramientas (flamapy, UVLHub, FeatureIDE, CI) y buenas prácticas de modelado.</span><span class="en">Automated analysis, tooling (flamapy, UVLHub, FeatureIDE, CI) and modelling best practice.</span></div>
+    <div><b>11 → countless · <span class="es">CONTAR</span><span class="en">COUNTING</span></b><span class="es">#SAT, d-DNNF y muestreo uniforme: el puente hacia contar 10<sup>1534</sup> configuraciones en tu navegador.</span><span class="en">#SAT, d-DNNF and uniform sampling: the bridge to counting 10<sup>1534</sup> configurations in your browser.</span></div>
+  </div>
+
+  <h2 id="video"><span class="es">El curso en un vídeo</span><span class="en">The course in one video</span></h2>
+  <div class="two">
+    <div><p><b>🇪🇸 Español</b></p><div class="video"><iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ES" title="learnUVL (ES)" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>
+    <div><p><b>🇬🇧 English</b></p><div class="video"><iframe src="https://www.youtube-nocookie.com/embed/VIDEO_EN" title="learnUVL (EN)" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>
+  </div>
+
+  <h2 id="countless"><span class="es">La antesala de countless</span><span class="en">The prequel to countless</span></h2>
+  <div class="countless">
+    <div>
+      <p><span class="es">Este curso te lleva hasta la pregunta que parece sencilla y no lo es: <b>¿cuántas configuraciones válidas tiene un sistema?</b> Para una línea de productos real de automoción con 18.616 features la respuesta tiene 1.535 cifras.</span><span class="en">This course takes you to a question that sounds simple and is not: <b>how many valid configurations does a system have?</b> For a real automotive product line with 18,616 features the answer has 1,535 digits.</span></p>
+      <p class="bigcount">1.651 × 10<sup>1534</sup></p>
+      <p><span class="es"><a href="https://github.com/juaquicar/countless"><b>countless</b></a> la calcula exactamente en 0,3 s compilando el modelo UVL a un circuito d-DNNF (Rust + WebAssembly), y dibuja el espacio de configuraciones como una galaxia que colapsa con cada decisión. Cuando termines la lección 11 entenderás cada pieza.</span><span class="en"><a href="https://github.com/juaquicar/countless"><b>countless</b></a> computes it exactly in 0.3 s by compiling the UVL model into a d-DNNF circuit (Rust + WebAssembly), and draws the configuration space as a galaxy that collapses with every decision. When you finish lesson 11 you will understand every piece.</span></p>
+      <div class="cta" style="justify-content:flex-start"><a class="main" href="https://juaquicar.github.io/countless/app/">🌌 <span class="es">Abrir la app</span><span class="en">Open the app</span></a><a href="lessons/11-counting.html"><span class="es">Lección 11</span><span class="en">Lesson 11</span></a></div>
+    </div>
+    <a href="https://juaquicar.github.io/countless/app/"><img src="https://juaquicar.github.io/countless/img/hero.jpg" alt="countless: the configuration space of BusyBox drawn as a galaxy" loading="lazy"></a>
+  </div>
+
+  <h2 id="why"><span class="es">Por qué este curso</span><span class="en">Why this course</span></h2>
+  <div class="grid">
+    <div class="card"><div class="n">⚙️</div><h3><span class="es">Motor propio, en tu navegador</span><span class="en">Its own engine, in your browser</span></h3><p><span class="es">Parser UVL completo con errores precisos, codificación a CNF, contador #SAT exacto con BigInt, análisis y muestreo uniforme. Sin servidor, sin instalar nada.</span><span class="en">Complete UVL parser with precise errors, CNF encoding, exact #SAT counter with BigInt, analysis and uniform sampling. No server, nothing to install.</span></p></div>
+    <div class="card"><div class="n">🧪</div><h3><span class="es">Aprender haciendo</span><span class="en">Learn by doing</span></h3><p><span class="es">Cada concepto tiene un laboratorio editable con diagrama FODA, configurador con propagación de decisiones, tabla de configuraciones y DIMACS.</span><span class="en">Every concept has an editable lab with FODA diagram, configurator with decision propagation, configuration table and DIMACS.</span></p></div>
+    <div class="card"><div class="n">✅</div><h3><span class="es">Ejercicios corregidos al instante</span><span class="en">Instantly checked exercises</span></h3><p><span class="es">Los ejercicios se comprueban semánticamente: no se compara texto, se razona sobre el conjunto de configuraciones de tu modelo.</span><span class="en">Exercises are checked semantically: no text comparison, the checker reasons about your model's set of configurations.</span></p></div>
+    <div class="card"><div class="n">🎓</div><h3><span class="es">Riguroso</span><span class="en">Rigorous</span></h3><p><span class="es">Basado en la gramática oficial de UVL y la literatura (FODA, Batory, Benavides et al., MODEVAR). El contador se valida contra fuerza bruta y contra countless.</span><span class="en">Based on the official UVL grammar and the literature (FODA, Batory, Benavides et al., MODEVAR). The counter is validated against brute force and against countless.</span></p></div>
+  </div>
+
+  <h2 id="faq">FAQ</h2>
+  <details><summary><span class="es">¿Qué necesito saber antes?</span><span class="en">What do I need to know beforehand?</span></summary><p><span class="es">Nada específico. Ayuda haber visto lógica booleana (AND, OR, NOT) y algo de programación. Las lecciones 07 y 11 profundizan en lógica y algoritmos, pero se explican desde cero.</span><span class="en">Nothing specific. It helps to know Boolean logic (AND, OR, NOT) and some programming. Lessons 07 and 11 go deeper into logic and algorithms, but start from scratch.</span></p></details>
+  <details><summary><span class="es">¿Cuánto se tarda?</span><span class="en">How long does it take?</span></summary><p><span class="es">Unas 6–8 horas haciendo todos los laboratorios y ejercicios. Tu progreso se guarda en el navegador.</span><span class="en">About 6–8 hours doing every lab and exercise. Your progress is saved in your browser.</span></p></details>
+  <details><summary><span class="es">¿Puedo usar el motor en mis proyectos?</span><span class="en">Can I use the engine in my projects?</span></summary><p><span class="es">Sí: <code>docs/assets/uvl.js</code> es un único fichero MIT sin dependencias que funciona en navegador y Node. Para modelos industriales usa <a href="https://flamapy.github.io/">flamapy</a> o <a href="https://github.com/juaquicar/countless">countless</a>.</span><span class="en">Yes: <code>docs/assets/uvl.js</code> is a single MIT file with no dependencies that runs in the browser and Node. For industrial models use <a href="https://flamapy.github.io/">flamapy</a> or <a href="https://github.com/juaquicar/countless">countless</a>.</span></p></details>
+  <details><summary><span class="es">¿Funciona sin conexión?</span><span class="en">Does it work offline?</span></summary><p><span class="es">Sí. Clona el repositorio y abre <code>docs/index.html</code> (para cargar los ejemplos del playground sirve la carpeta con <code>python3 -m http.server</code>).</span><span class="en">Yes. Clone the repository and open <code>docs/index.html</code> (to load the playground examples serve the folder with <code>python3 -m http.server</code>).</span></p></details>
+  <details><summary><span class="es">¿Cómo contribuyo?</span><span class="en">How do I contribute?</span></summary><p><span class="es">Lee <a href="https://github.com/juaquicar/learn-uvl/blob/main/AUTHORING.md">AUTHORING.md</a>: cada lección es un HTML con widgets declarativos. Los pull requests son bienvenidos.</span><span class="en">Read <a href="https://github.com/juaquicar/learn-uvl/blob/main/AUTHORING.md">AUTHORING.md</a>: each lesson is an HTML file with declarative widgets. Pull requests are welcome.</span></p></details>
+
+  <h2 id="refs"><span class="es">Referencias</span><span class="en">References</span></h2>
+  <ul style="font-size:.92rem">
+    <li>Kang, Cohen, Hess, Novak, Peterson. <i>Feature-Oriented Domain Analysis (FODA) Feasibility Study</i>. CMU/SEI-90-TR-21, 1990.</li>
+    <li>Batory. <i>Feature Models, Grammars, and Propositional Formulas</i>. SPLC 2005.</li>
+    <li>Benavides, Segura, Ruiz-Cortés. <i>Automated analysis of feature models 20 years later: A literature review</i>. Information Systems 35(6), 2010.</li>
+    <li>Sundermann, Feichtinger, Engelhardt, Rabiser, Thüm. <i>Yet another textual variability language? A community effort towards a unified language</i>. SPLC 2021.</li>
+    <li>Benavides, Sundermann, Feichtinger, Galindo, Rabiser, Thüm. <i>UVL: Feature modelling with the Universal Variability Language</i>. Journal of Systems and Software 225, 2025.</li>
+    <li>Darwiche, Marquis. <i>A Knowledge Compilation Map</i>. JAIR 17, 2002.</li>
+    <li><a href="https://universal-variability-language.github.io/">universal-variability-language.github.io</a> · <a href="https://github.com/Universal-Variability-Language">github.com/Universal-Variability-Language</a> · <a href="https://flamapy.github.io/">flamapy</a> · <a href="https://www.uvlhub.io/">UVLHub</a> · <a href="https://featureide.github.io/">FeatureIDE</a> · <a href="https://github.com/SoftVarE-Group/feature-model-benchmark">SoftVarE feature-model-benchmark</a></li>
+  </ul>
+</div>
+<script>
+document.addEventListener('learnuvl-ready', () => {
+  const { LESSONS } = window.LEARN_UVL; const { bi, done } = window.LearnUVL;
+  const d = done();
+  document.getElementById('lessonGrid').innerHTML = LESSONS.map((x, i) =>
+    `<a class="card ${d[x[0]] ? 'done' : ''}" href="lessons/${x[0]}.html"><div class="n">${String(i + 1).padStart(2, '0')}</div><span class="lvl">${i < 4 ? '●○○' : i < 7 ? '●●○' : '●●●'}</span><h3>${bi(x[1], x[2])}</h3><p>${bi(x[3], x[4])}</p></a>`).join('') +
+    `<a class="card" href="playground.html"><div class="n">🧪</div><h3>Playground</h3><p>${bi('Tu propio laboratorio UVL a pantalla completa.', 'Your own full-screen UVL lab.')}</p></a>` +
+    `<a class="card" href="cheatsheet.html"><div class="n">📄</div><h3>${bi('Chuleta', 'Cheat sheet')}</h3><p>${bi('Toda la sintaxis en una página imprimible.', 'All the syntax on one printable page.')}</p></a>` +
+    `<a class="card" href="exam.html"><div class="n">🎓</div><h3>${bi('Examen final', 'Final exam')}</h3><p>${bi('30 preguntas y 3 ejercicios de modelado.', '30 questions and 3 modelling exercises.')}</p></a>`;
+  const n = LESSONS.filter((x) => d[x[0]]).length;
+  document.getElementById('prog').style.width = (100 * n / LESSONS.length) + '%';
+  document.getElementById('progtxt').innerHTML = n ? bi(`Tu progreso: ${n}/${LESSONS.length} lecciones`, `Your progress: ${n}/${LESSONS.length} lessons`) : '';
+});
+</script>
+</body>
+</html>
