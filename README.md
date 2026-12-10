@@ -152,4 +152,8 @@ Example models `printer.uvl` and `busybox.uvl` come from the
 
 ## License
 
-[MIT](LICENSE) © Juanma Quijada
+© Juanma Quijada.
+
+* **Code** (`docs/assets/`, `tools/`, `tests/`): [MIT](LICENSE).
+* **Course content** (lesson texts, exercises, diagrams and videos): [Creative Commons Attribution 4.0 International](LICENSE-CONTENT) (CC BY 4.0). You may reuse and adapt it, also in your own courses, as long as you credit learnUVL and link to this repository.
+* Example models from third parties keep their own licence (see above).

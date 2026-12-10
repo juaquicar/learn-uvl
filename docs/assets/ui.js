@@ -90,7 +90,7 @@
       document.title = `${String(i + 1).padStart(2, '0')} · ${LESSONS[i][2]} — learnUVL`;
     }
     const foot = document.createElement('footer'); foot.className = 'footer';
-    foot.innerHTML = `learnUVL · MIT License · ${bi('Hecho para ingenieros, como antesala de', 'Made for engineers, as the prequel to')} <a href="${COUNTLESS}">countless</a> · <a href="${REPO}">${bi('Código fuente', 'Source code')}</a>`;
+    foot.innerHTML = `learnUVL · Code MIT · Content CC BY 4.0 · ${bi('Hecho para ingenieros, como antesala de', 'Made for engineers, as the prequel to')} <a href="${COUNTLESS}">countless</a> · <a href="${REPO}">${bi('Código fuente', 'Source code')}</a>`;
     document.body.append(foot);
   }
 
